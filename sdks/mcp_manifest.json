@@ -1,0 +1,76 @@
+{
+ "name": "registry-lens",
+ "description": "Domain registration intelligence: RDAP whois, Wayback Machine history, live DNS posture, aged-domain composite scoring (0-100), batch ranking, expiry watches. Free 30 calls/mo no card.",
+ "server": {
+  "transport": "http",
+  "base_url": "https://global-transit-authority.org",
+  "auth": {
+   "type": "bearer",
+   "key_env": "REGISTRYLENS_API_KEY",
+   "free_key_signup": "https://global-transit-authority.org/docs"
+  }
+ },
+ "tools": [
+  {
+   "name": "rl_lookup",
+   "method": "GET",
+   "path": "/v1/domains/lookup",
+   "params": {
+    "d": "example.com"
+   },
+   "description": "RDAP record: registrar, created/expires, age, nameservers"
+  },
+  {
+   "name": "rl_history",
+   "method": "GET",
+   "path": "/v1/domains/history",
+   "params": {
+    "d": "example.com"
+   },
+   "description": "Wayback snapshot history and continuity"
+  },
+  {
+   "name": "rl_posture",
+   "method": "GET",
+   "path": "/v1/domains/posture",
+   "params": {
+    "d": "example.com"
+   },
+   "description": "Live DNS posture + parking detection"
+  },
+  {
+   "name": "rl_score",
+   "method": "GET",
+   "path": "/v1/domains/score",
+   "params": {
+    "d": "example.com"
+   },
+   "description": "Composite aged-domain score 0-100 with buy signals"
+  },
+  {
+   "name": "rl_score_batch",
+   "method": "POST",
+   "path": "/v1/domains/score-batch",
+   "body": {
+    "domains": [
+     "a.com",
+     "b.com"
+    ]
+   },
+   "description": "Rank up to 25 domains best-first"
+  }
+ ],
+ "tiers": {
+  "free": {
+   "calls": 30
+  },
+  "scout": {
+   "price_eur": 29,
+   "calls": 500
+  },
+  "hunter": {
+   "price_eur": 79,
+   "calls": 3000
+  }
+ }
+}

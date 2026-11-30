@@ -1,0 +1,21 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>RegistryLens API Docs</title>
+<style>body{font:15px/1.65 -apple-system,sans-serif;color:#101b14;background:#f4faf6;max-width:820px;margin:0 auto;padding:24px}
+a{color:#0e7a4f}code{background:#dcefe5;padding:2px 5px;border-radius:4px}
+pre{background:#0c2318;color:#9fe8c5;padding:14px;border-radius:8px;font-size:13px;overflow-x:auto}
+input{padding:10px;border:1px solid #9fbfb0;border-radius:6px;width:55%}button{padding:10px 16px;background:#0e7a4f;color:#fff;border:0;border-radius:6px}
+footer{border-top:1px solid #cfe7da;margin-top:44px;padding:16px 0;color:#5a7566;font-size:13px}</style></head><body>
+<header><b>RegistryLens API</b> <a href="/" style="float:right">← home</a></header>
+<h2>Get a free key</h2>
+<input id="e" type="email" placeholder="you@example.com"><button onclick="g()">Get key</button>
+<pre id="o" style="display:none"></pre>
+<script>async function g(){const r=await fetch('/keys/self-serve',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:e.value})});const j=await r.json();o.style.display='block';o.textContent=j.ok?('KEY:\n'+j.data.api_key):'err';}</script>
+<h2>Endpoints</h2>
+<p><code>GET /v1/domains/lookup?d=&lt;domain&gt;</code> — RDAP registration record</p>
+<p><code>GET /v1/domains/history?d=</code> — Wayback coverage 1996→now</p>
+<p><code>GET /v1/domains/posture?d=</code> — live DNS + parking detection</p>
+<p><code>GET /v1/domains/score?d=</code> — composite score + flags</p>
+<p><code>POST /v1/domains/score-batch</code> — body <code>{"domains":["a.com","b.com"]}</code>, ranked best-first</p>
+<p><code>POST /v1/watches</code> — <code>{"email":"…","domain":"…","notify_days":30}</code></p>
+<p><code>GET /v1/watches/check?email=</code> — expiry dues</p>
+<h2>Auth</h2><pre>Authorization: Bearer rl_YOUR_KEY</pre>
+<footer>RegistryLens · Open Agents · support@global-transit-authority.org</footer></body></html>

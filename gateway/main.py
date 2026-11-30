@@ -1,0 +1,423 @@
+"""RegistryLens — Domain registration intelligence API (WHOIS/RDAP + Wayback history + drops).
+Skeleton cloned from OnChain Watch. Data: RDAP (verisign/rfc), Wayback CDX, DNS-over-HTTPS.
+"""
+from __future__ import annotations
+
+import asyncio, hashlib, json, os, re, secrets, socket as _sock_mod, sqlite3, threading, time
+import urllib.error, urllib.parse, urllib.request
+from datetime import datetime, timezone
+from pathlib import Path
+
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, PlainTextResponse
+from fastapi.security import HTTPBasic, HTTPBasicCredentials
+
+# Force IPv4 for outbound sockets (VPS has flaky IPv6 resolution)
+_orig_gai = _sock_mod.getaddrinfo
+def _ipv4_only(host, port, family=0, type=0, proto=0, flags=0):
+    return _orig_gai(host, port, _sock_mod.AF_INET, type, proto, flags)
+_sock_mod.getaddrinfo = _ipv4_only
+
+BASE_DIR = Path(__file__).resolve().parents[1]
+DB_PATH = os.environ.get("RL_DB_PATH", str(BASE_DIR / "data" / "registrylens.db"))
+ADMIN_USER = "rladmin"; ADMIN_PASS = os.environ.get("RL_ADMIN_PASS", "RegLens-adm1n-2026")
+UA = {"User-Agent": "Mozilla/5.0 (compatible; RegistryLens/1.0; +https://global-transit-authority.org)"}
+
+app = FastAPI(title="RegistryLens API", version="1.0.0")
+app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["GET", "POST"], allow_headers=["*"])
+
+TIERS = {"free": {"monthly_quota": 30}, "scout": {"monthly_quota": 500}, "hunter": {"monthly_quota": 3000}}
+TIER_PRICES_EUR = {"scout": 29, "hunter": 79}
+
+_cache: dict[str, tuple[float, object]] = {}
+_cache_lock = asyncio.Lock()
+
+async def cached(key: str, ttl_sec: int, fn):
+    hit = _cache.get(key); now = time.monotonic()
+    if hit and (now - hit[0]) < ttl_sec: return hit[1]
+    async with _cache_lock:
+        hit = _cache.get(key)
+        if hit and (time.monotonic() - hit[0]) < ttl_sec: return hit[1]
+        r = fn()
+        if hasattr(r, "__await__"): val = await r
+        elif callable(r): val = await asyncio.get_running_loop().run_in_executor(None, r)
+        else: val = r
+        _cache[key] = (time.monotonic(), val)
+        return val
+
+def http_get(url, timeout=20, headers=None):
+    return urllib.request.urlopen(urllib.request.Request(url, headers=headers or UA), timeout=timeout).read()
+
+def http_post_json(url, payload, timeout=20):
+    req = urllib.request.Request(url, data=json.dumps(payload).encode(),
+                                 headers={"Content-Type": "application/json"})
+    return urllib.request.urlopen(req, timeout=timeout).read()
+
+# ---- data adapters ---------------------------------------------------------
+_RDAP_BOOT = "https://rdap.org/domain/"
+
+def rdap_lookup(domain: str) -> dict:
+    """Standard RDAP bootstrap: rdap.org redirects to the right registry."""
+    try:
+        j = json.loads(http_get(_RDAP_BOOT + domain, timeout=25))
+    except urllib.error.HTTPError as e:
+        if e.code == 404: return {"domain": domain, "registered": False, "available_hint": True}
+        return {"domain": domain, "error": f"rdap_http_{e.code}"}
+    except Exception as e:
+        return {"domain": domain, "error": str(e)[:120]}
+    events = {e.get("eventAction"): e.get("eventDate") for e in j.get("events", []) or []}
+    ents = j.get("entities", []) or []
+    registrar = ""
+    for en in ents:
+        roles = en.get("roles", []) or []
+        if "registrar" in roles:
+            v = (en.get("vcardArray") or [None, []])
+            for item in (v[1] or []):
+                if item and item[0] == "fn": registrar = item[3]; break
+    ns = [s.get("ldhName", "") for s in (j.get("nameservers") or [])]
+    status = j.get("status", []) or []
+    exp = events.get("expiration")
+    days_left = None
+    if exp:
+        try:
+            days_left = (datetime.fromisoformat(exp.replace("Z", "+00:00")) -
+                         datetime.now(timezone.utc)).days
+        except Exception: pass
+    created = events.get("registration") or events.get("created") or events.get("activated")
+    age_days = None
+    if created:
+        try:
+            age_days = (datetime.now(timezone.utc) -
+                        datetime.fromisoformat(created.replace("Z", "+00:00"))).days
+        except Exception: pass
+    return {"domain": domain, "registered": True, "registrar": registrar,
+            "created_utc": created, "expires_utc": exp, "updated_utc": events.get("last changed"),
+            "age_days": age_days, "age_years": round(age_days / 365.25, 1) if age_days else None,
+            "days_until_expiry": days_left, "nameservers": ns[:8], "status_flags": status[:8]}
+
+def dns_posture(domain: str) -> dict:
+    """A/MX/NS + SPF via Cloudflare DoH — cheap liveness check."""
+    recs = {}
+    for rtype in ("A", "MX", "NS", "TXT"):
+        try:
+            q = urllib.parse.quote(domain)
+            j = json.loads(http_get(f"https://cloudflare-dns.com/dns-query?name={q}&type={rtype}",
+                                    timeout=15, headers={"Accept": "application/dns-json"}))
+            ans = j.get("Answer") or []
+            vals = [a.get("data", "") for a in ans if a.get("type") in
+                    ({"A": 1, "MX": 15, "NS": 2, "TXT": 16}[rtype],)]
+            recs[rtype] = vals[:6]
+        except Exception:
+            recs[rtype] = []
+    spf = next((t for t in recs["TXT"] if t.lower().startswith("v=spf1")), None)
+    has_mx = bool(recs["MX"])
+    parked_signals = [t for t in recs["TXT"] if "parking" in t.lower() or "sedo" in t.lower() or "afternic" in t.lower()]
+    return {"mx": has_mx, "mx_hosts": [m.split()[-1] for m in recs["MX"]][:4],
+            "spf": spf, "has_website": bool(recs["A"]),
+            "parked_signals": parked_signals[:2]}
+
+def wayback_history(domain: str) -> dict:
+    """First/last snapshot + yearly coverage from Wayback CDX (collapsed to 1/year)."""
+    try:
+        url = (f"https://web.archive.org/cdx/search/cdx?url={domain}&output=json&fl=timestamp"
+               "&collapse=timestamp:6&limit=200")
+        rows = json.loads(http_get(url, timeout=30))
+        ts = [r[0] for r in rows[1:]]
+        if not ts: return {"snapshots": 0}
+        years = sorted({int(t[:4]) for t in ts})
+        first, last = ts[0], ts[-1]
+        gaps = []
+        for a, b in zip(years, years[1:]):
+            if b - a > 2: gaps.append({"from": a, "to": b})
+        return {"snapshots_yearly_sample": len(ts), "first_seen_year": years[0],
+                "last_seen_year": years[-1], "years_active": len(years),
+                "year_span": years[-1] - years[0] + 1, "coverage_gaps_over_2yrs": gaps[:5],
+                "history_score": min(100, len(years) * 8)}
+    except Exception as e:
+        return {"error": str(e)[:120]}
+
+def domain_score(domain: str) -> dict:
+    """Composite aged-domain score: RDAP age + Wayback continuity + liveness. Not backlink data."""
+    w = rdap_lookup(domain)
+    if not w.get("registered"): return {"domain": domain, "registered": False}
+    wb = wayback_history(domain)
+    dp = dns_posture(domain)
+    age_y = w.get("age_years") or 0
+    hist = wb.get("history_score", 0) if "error" not in wb else 0
+    score = min(100, int(age_y * 4 + hist * 0.4 + (8 if dp["has_website"] else 0) + (6 if dp["mx"] else 0)))
+    exp = w.get("days_until_expiry")
+    flags = []
+    if age_y >= 5: flags.append("aged_5y_plus")
+    if (exp is not None) and exp < 60: flags.append("expiring_soon")
+    if dp["parked_signals"]: flags.append("parked")
+    if not dp["has_website"]: flags.append("no_site_live")
+    if wb.get("coverage_gaps_over_2yrs"): flags.append("history_gap")
+    return {"domain": domain, "composite_score": score,
+            "components": {"age_years": age_y, "wayback_continuity": hist,
+                            "website_live": dp["has_website"], "mail_setup": dp["mx"]},
+            "flags": flags, "registrar": w.get("registrar"),
+            "expires_utc": w.get("expires_utc"), "days_until_expiry": exp,
+            "interpretation": ("strong candidate" if score >= 60 else
+                               "moderate" if score >= 35 else "weak/cleanup needed")}
+
+# ---- DB / keys -------------------------------------------------------------
+def _conn():
+    Path(DB_PATH).parent.mkdir(parents=True, exist_ok=True)
+    c = sqlite3.connect(DB_PATH, timeout=30); c.row_factory = sqlite3.Row
+    c.execute("PRAGMA journal_mode=WAL"); return c
+conn = _conn
+_LOCK = threading.Lock()
+
+def migrate():
+    with _conn() as c:
+        c.executescript("""
+        CREATE TABLE IF NOT EXISTS api_keys(key_hash TEXT PRIMARY KEY, prefix TEXT, tier TEXT,
+            created_utc TEXT, active INT DEFAULT 1, label TEXT DEFAULT '', email TEXT DEFAULT '');
+        CREATE TABLE IF NOT EXISTS usage_month(month TEXT, key_hash TEXT, calls INT DEFAULT 0,
+            PRIMARY KEY(month, key_hash));
+        CREATE TABLE IF NOT EXISTS expiry_watches(id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT,
+            domain TEXT, notify_days INT DEFAULT 30, created_utc TEXT, active INT DEFAULT 1);
+        CREATE TABLE IF NOT EXISTS invoices(id INTEGER PRIMARY KEY AUTOINCREMENT, created_utc TEXT,
+            source TEXT, external_id TEXT, tier TEXT, email TEXT, payload_json TEXT DEFAULT '{}');
+        """)
+migrate()
+
+def _h(x): return hashlib.sha256(x.encode()).hexdigest()
+def _month():
+    n = datetime.now(timezone.utc); return f"{n.year:04d}-{n.month:02d}"
+
+def issue_key(tier, label="", email=""):
+    raw = "rl_" + secrets.token_urlsafe(24)
+    with _LOCK, _conn() as c:
+        c.execute("INSERT OR REPLACE INTO api_keys VALUES(?,?,?,?,1,?,?)",
+                  (_h(raw), raw[:6], tier, datetime.now(timezone.utc).isoformat(timespec="seconds"), label, email))
+    return raw
+
+def lookup_key(raw):
+    return _conn().execute("SELECT key_hash,tier,active FROM api_keys WHERE key_hash=?", (_h(raw),)).fetchone()
+
+def usage(kh):
+    r = _conn().execute("SELECT calls FROM usage_month WHERE month=? AND key_hash=?", (_month(), kh)).fetchone()
+    return r["calls"] if r else 0
+
+def remaining(tier, kh):
+    return max(0, TIERS[tier]["monthly_quota"] - usage(kh))
+
+def record_inv(source, ext, tier, email, payload={}):
+    with _conn() as c:
+        c.execute("INSERT INTO invoices(created_utc,source,external_id,tier,email,payload_json) VALUES(?,?,?,?,?,?)",
+                  (datetime.now(timezone.utc).isoformat(timespec="seconds"), source, ext, tier, email, json.dumps(payload)))
+
+def invoice_seen(ext):
+    return _conn().execute("SELECT 1 FROM invoices WHERE external_id=?", (ext,)).fetchone() is not None
+
+async def auth_dep(authorization: str | None = Header(default=None)):
+    if not authorization or not authorization.lower().startswith("bearer "):
+        raise HTTPException(401, detail={"error": "missing_api_key",
+            "free_key": "POST /keys/self-serve with {\"email\":\"...\"}"})
+    row = lookup_key(authorization.split(None, 1)[1].strip())
+    if row is None: raise HTTPException(401, detail={"error": "invalid_api_key"})
+    if not row["active"]: raise HTTPException(403, detail={"error": "key_disabled"})
+    if remaining(row["tier"], row["key_hash"]) <= 0:
+        raise HTTPException(429, detail={"error": "quota_exceeded",
+            "upgrade": "https://global-transit-authority.org/#pricing"})
+    return row
+
+@app.middleware("http")
+async def meter_mw(request, call_next):
+    resp = await call_next(request)
+    kr = getattr(request.state, "rl_key", None)
+    if kr is not None:
+        with _LOCK, _conn() as c:
+            c.execute("INSERT INTO usage_month VALUES(?,?,1) ON CONFLICT(month,key_hash) DO UPDATE SET calls=calls+1",
+                      (_month(), kr["key_hash"]))
+        resp.headers["X-QuotaRemaining"] = str(max(0, remaining(kr["tier"], kr["key_hash"]) - 1))
+    return resp
+
+def ok(data, **meta): return {"ok": True, "data": data, "meta": meta or {}}
+import html as _htmlesc
+
+# ---- endpoints -------------------------------------------------------------
+@app.get("/health")
+def health(): return ok({"status": "up", "service": "RegistryLens", "version": "1.0.0"})
+
+@app.get("/v1/domains/lookup")
+async def ep_lookup(request: Request, d: str, auth: dict = Depends(auth_dep)):
+    request.state.rl_key = auth
+    d = d.strip().lower().rstrip(".")
+    if not re.match(r"^[a-z0-9][a-z0-9.-]*\.[a-z]{2,}$", d):
+        raise HTTPException(400, detail={"error": "invalid_domain"})
+    data = await cached(f"rdap:{d}", 900, lambda: asyncio.to_thread(rdap_lookup, d))
+    return ok(data, source="RDAP")
+
+@app.get("/v1/domains/history")
+async def ep_history(request: Request, d: str, auth: dict = Depends(auth_dep)):
+    request.state.rl_key = auth
+    data = await cached(f"wb:{d}", 3600, lambda: asyncio.to_thread(wayback_history, d.strip().lower()))
+    return ok(data, source="Internet Archive CDX")
+
+@app.get("/v1/domains/posture")
+async def ep_posture(request: Request, d: str, auth: dict = Depends(auth_dep)):
+    request.state.rl_key = auth
+    data = await cached(f"dns:{d}", 900, lambda: asyncio.to_thread(dns_posture, d.strip().lower()))
+    return ok(data, source="Cloudflare DoH")
+
+@app.get("/v1/domains/score")
+async def ep_score(request: Request, d: str, auth: dict = Depends(auth_dep)):
+    request.state.rl_key = auth
+    d = d.strip().lower()
+    tier_max = {"free": 2, "scout": 5, "hunter": 15}[auth["tier"]]  # per-request batch cap not used; single domain
+    data = await cached(f"score:{d}", 1800, lambda: asyncio.to_thread(domain_score, d))
+    return ok(data, source="RegistryLens composite")
+
+@app.post("/v1/domains/score-batch")
+async def ep_score_batch(request: Request, auth: dict = Depends(auth_dep)):
+    """Batch score — hunter tier up to 25 domains per call."""
+    request.state.rl_key = auth
+    body = await request.json()
+    domains = [x.strip().lower() for x in (body.get("domains") or []) if isinstance(x, str)][: (25 if auth["tier"] != "free" else 3)]
+    if not domains: raise HTTPException(400, detail={"error": "need 'domains': [...] (3 free / 25 paid)"})
+    out = []
+    for dm in domains:
+        r = await cached(f"score:{dm}", 1800, lambda dm=dm: asyncio.to_thread(domain_score, dm))
+        out.append(r)
+    out.sort(key=lambda x: -(x.get("composite_score") or -1))
+    return ok({"ranked": out, "best_pick": out[0]["domain"] if out and out[0].get("composite_score") is not None else None})
+
+@app.post("/v1/watches")
+async def ep_watch(request: Request, auth: dict = Depends(auth_dep)):
+    request.state.rl_key = auth
+    body = await request.json()
+    email = (body.get("email") or "").strip().lower()
+    domain = (body.get("domain") or "").strip().lower()
+    notify_days = int(body.get("notify_days", 30))
+    if not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", email) or not domain:
+        raise HTTPException(400, detail={"error": "need email + domain"})
+    with _conn() as c:
+        c.execute("INSERT INTO expiry_watches(email,domain,notify_days,created_utc) VALUES(?,?,?,datetime('now'))",
+                  (email, domain, notify_days))
+    return ok({"watch_added": True, "email": email, "domain": domain, "notify_days": notify_days})
+
+@app.get("/v1/watches/check")
+async def ep_watch_check(request: Request, email: str, auth: dict = Depends(auth_dep)):
+    request.state.rl_key = auth
+    rows = _conn().execute("SELECT domain,notify_days FROM expiry_watches WHERE email=? AND active=1",
+                           (email.strip().lower(),)).fetchall()
+    results = []
+    for r in rows:
+        w = await cached(f"rdap:{r['domain']}", 900, lambda dm=r["domain"]: asyncio.to_thread(rdap_lookup, dm))
+        dle = w.get("days_until_expiry")
+        results.append({"domain": r["domain"], "days_until_expiry": dle,
+                        "due": bool(dle is not None and dle <= r["notify_days"])})
+    return ok({"checked": len(results), "due": [x for x in results if x["due"]], "all": results})
+
+@app.post("/keys/self-serve")
+async def self_serve(request: Request):
+    try: body = await request.json()
+    except Exception: body = {}
+    email = (body.get("email") or "").strip().lower()
+    if not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", email):
+        raise HTTPException(400, detail={"error": "invalid_email"})
+    key = issue_key(tier="free", label=f"self-serve:{email}", email=email)
+    record_inv(source="comp", ext=f"free:{email}", tier="free", email=email)
+    return {"ok": True, "data": {"api_key": key, "tier": "free", "quota": 30,
+            "docs": "https://global-transit-authority.org/docs"}}
+
+@app.post("/checkout/{tier}")
+async def checkout(tier: str):
+    import httpx as _hx
+    amt = TIER_PRICES_EUR.get(tier)
+    if not amt: raise HTTPException(404, detail={"error": "unknown_tier", "valid": list(TIER_PRICES_EUR)})
+    names = {"scout": ("RegistryLens Scout", "500 lookups/mo — RDAP, Wayback history, scores, expiry watches"),
+             "hunter": ("RegistryLens Hunter", "3,000 calls/mo — batch scoring (25/call), full history, priority")}
+    sk = os.environ.get("STRIPE_SECRET_KEY", "")
+    form = {"mode": "subscription",
+        "success_url": "https://global-transit-authority.org/thanks?session_id={CHECKOUT_SESSION_ID}",
+        "cancel_url": "https://global-transit-authority.org/",
+        "client_reference_id": tier,
+        "line_items[0][quantity]": "1",
+        "line_items[0][price_data][currency]": "eur",
+        "line_items[0][price_data][unit_amount]": str(amt * 100),
+        "line_items[0][price_data][recurring][interval]": "month",
+        "line_items[0][price_data][product_data][name]": names[tier][0],
+        "line_items[0][price_data][product_data][description]": names[tier][1]}
+    async with _hx.AsyncClient(timeout=30) as cli:
+        r = await cli.post("https://api.stripe.com/v1/checkout/sessions", data=form,
+                           headers={"Authorization": f"Bearer {sk}"})
+    if r.status_code >= 400: raise HTTPException(502, detail={"error": "stripe_error", "body": r.text[:200]})
+    ss = r.json()
+    return {"ok": True, "data": {"checkout_url": ss["url"], "session_id": ss["id"], "tier": tier, "price_eur": amt}}
+
+@app.get("/pay/{tier}", include_in_schema=False)
+async def pay_redirect(tier: str):
+    j = await checkout(tier)
+    return RedirectResponse(j["data"]["checkout_url"], status_code=303)
+
+@app.get("/thanks", response_class=HTMLResponse)
+async def thanks(request: Request, session_id: str = ""):
+    sk = os.environ.get("STRIPE_SECRET_KEY", "")
+    if session_id and sk:
+        import httpx as _hx
+        async with _hx.AsyncClient(timeout=30) as cli:
+            r = await cli.get(f"https://api.stripe.com/v1/checkout/sessions/{session_id}",
+                              headers={"Authorization": f"Bearer {sk}"})
+        if r.status_code == 200:
+            sess = r.json()
+            if sess.get("payment_status") == "paid":
+                email = (sess.get("customer_details") or {}).get("email", "")
+                tier = sess.get("client_reference_id", "scout")
+                key = issue_key(tier=tier, label=f"stripe:{sess['id']}", email=email)
+                record_inv(source="stripe", ext=sess["id"], tier=tier, email=email, payload={"_issued_key": key})
+                return (f"<h2>Welcome to RegistryLens!</h2><p>Tier: <b>{_htmlesc.escape(tier)}</b></p>"
+                        f"<p>Your API key:</p><pre style='font-size:18px'>{_htmlesc.escape(key)}</pre>"
+                        f"<p><a href='/docs'>API docs →</a></p>")
+    return "<h2>Thanks!</h2><p>Key delivery in progress. Issues: support@global-transit-authority.org</p>"
+
+@app.post("/webhooks/stripe")
+async def stripe_webhook(request: Request):
+    import hashlib, hmac as _hm
+    payload = await request.body()
+    sig = request.headers.get("Stripe-Signature", "")
+    secret = os.environ.get("RL_STRIPE_WEBHOOK_SECRET", "")
+    if secret and sig:
+        parts = dict(p.split("=", 1) for p in sig.split(",") if "=" in p)
+        calc = _hm.new(secret.encode(), f"{parts.get('t','')}.".encode() + payload, hashlib.sha256).hexdigest()
+        if not _hm.compare_digest(calc, parts.get("v1", "")):
+            return JSONResponse(status_code=400, content={"ok": False, "error": "bad_signature"})
+    try: ev = json.loads(payload)
+    except Exception: return JSONResponse(status_code=400, content={"ok": False, "error": "bad_json"})
+    et = ev.get("type", ""); ob = (ev.get("data") or {}).get("object") or {}
+    if et == "checkout.session.completed" and ob.get("payment_status") == "paid":
+        ext = ob.get("id", "")
+        if not invoice_seen(ext):
+            email = (ob.get("customer_details") or {}).get("email", "")
+            tier = ob.get("client_reference_id", "scout")
+            key = issue_key(tier=tier, label=f"stripe:{ext}", email=email)
+            record_inv(source="stripe", ext=ext, tier=tier, email=email, payload={"_issued_key": key})
+            print(f"[billing] RegistryLens PAID {tier} by {email}", flush=True)
+    return {"ok": True, "data": {"received": et}}
+
+@app.get("/admin/stats")
+async def admin_stats(creds: HTTPBasicCredentials | None = Depends(HTTPBasic(auto_error=False))):
+    if creds is None or not (creds.username == ADMIN_USER and creds.password == ADMIN_PASS):
+        raise HTTPException(401, headers={"WWW-Authenticate": "Basic realm=rl-admin"})
+    with _conn() as c:
+        return ok({"paid": c.execute("SELECT COUNT(*) c FROM invoices WHERE source='stripe'").fetchone()["c"],
+                   "keys": c.execute("SELECT COUNT(*) c FROM api_keys WHERE active=1").fetchone()["c"],
+                   "watches": c.execute("SELECT COUNT(*) c FROM expiry_watches WHERE active=1").fetchone()["c"]})
+
+STATIC = BASE_DIR / "static"
+
+@app.get("/", response_class=HTMLResponse, include_in_schema=False)
+def home(): return (STATIC / "rl_home.html").read_text()
+
+@app.get("/docs", response_class=HTMLResponse)
+def docs(): return (STATIC / "rl_docs.html").read_text()
+
+@app.get("/robots.txt")
+def robots(): return PlainTextResponse("User-agent: *\nAllow: /\n")
+
+@app.get("/.well-known/mcp-manifest.json")
+def mcp_manifest():
+    return JSONResponse(content=json.loads((BASE_DIR / "sdks" / "mcp_manifest.json").read_text()))

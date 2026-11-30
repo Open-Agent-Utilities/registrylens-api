@@ -1,0 +1,70 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RegistryLens — Domain Registration Intelligence API</title>
+<meta name="description" content="WHOIS-grade RDAP lookups, Wayback history, aged-domain scoring, expiry watches. For domain investors, PBN builders and SEO teams. Free tier.">
+<style>
+:root{--ink:#101b14;--accent:#0e7a4f;--bg:#f4faf6;--line:#cfe7da}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font:16px/1.6 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:var(--ink);background:var(--bg)}
+.wrap{max-width:1040px;margin:0 auto;padding:24px}
+header{border-bottom:1px solid var(--line);padding:16px 0;display:flex;justify-content:space-between}
+.logo{font-weight:700;font-size:19px}
+nav a{margin-left:22px;color:var(--accent);text-decoration:none;font-size:14px}
+h1{font-size:32px;margin:40px 0 12px}
+.sub{color:#315243;font-size:17px;max-width:680px}
+.cta{display:inline-block;background:var(--accent);color:#fff;padding:12px 22px;border-radius:8px;text-decoration:none;font-weight:600;margin-top:20px}
+h2{margin:38px 0 10px;font-size:23px}
+table{width:100%;border-collapse:collapse;font-size:14px;margin:12px 0}
+th,td{padding:9px;border-bottom:1px solid var(--line);text-align:left}
+pre{background:#0c2318;color:#9fe8c5;padding:14px;border-radius:8px;overflow-x:auto;font-size:13px;margin:12px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin:24px 0}
+.card{background:#fff;border:1px solid var(--line);border-radius:10px;padding:18px}
+.card.hl{outline:2px solid var(--accent)}
+.price{font-size:26px;font-weight:700;margin:6px 0}
+ul.feat{list-style:none;font-size:14px;margin-top:10px}
+ul.feat li{padding:3px 0;border-top:1px dashed var(--line)}
+.btn{display:inline-block;padding:8px 14px;border-radius:6px;text-decoration:none;font-size:14px;font-weight:600;background:#dcefe5;color:#0e5138}
+footer{border-top:1px solid var(--line);margin-top:52px;padding:18px 0;color:#5a7566;font-size:13px}
+</style></head><body>
+<header><div class="wrap" style="display:flex;justify-content:space-between;align-items:center;padding:0">
+<div class="logo">🔎 RegistryLens</div>
+<nav><a href="#pricing">Pricing</a><a href="/docs">Docs</a><a href="mailto:support@global-transit-authority.org">Contact</a></nav>
+</div></header>
+<main class="wrap">
+<h1>Know a domain's full story before you buy it.</h1>
+<p class="sub">Registration data (RDAP), decades of Wayback Machine history, live DNS posture and a composite aged-domain score — one API call each. Built for domain investors, expired-domain hunters and SEO teams.</p>
+<p><a class="cta" href="/docs">Get a free API key</a></p>
+<h2>One call per signal</h2>
+<table>
+<tr><th>Endpoint</th><th>Answers</th></tr>
+<tr><td><code>GET /v1/domains/lookup?d=express-coffee.com</code></td><td>Registrar, created/expires dates, domain age, nameservers, status flags</td></tr>
+<tr><td><code>GET /v1/domains/history?d=…</code></td><td>Years active, coverage gaps, first/last archived — was this ever a real site?</td></tr>
+<tr><td><code>GET /v1/domains/posture?d=…</code></td><td>A/MX/NS/TXT live now, SPF, parking signals (Sedo/Afternic detectors)</td></tr>
+<tr><td><code>GET /v1/domains/score?d=…</code></td><td>Composite 0-100 aged-domain score + buy signals + flags</td></tr>
+<tr><td><code>POST /v1/domains/score-batch</code></td><td>Rank up to 25 candidates — returns best pick</td></tr>
+</table>
+<h2>Sample response</h2>
+<pre>{
+  "domain": "example-expired.com",
+  "composite_score": 71,
+  "flags": ["aged_5y_plus", "no_site_live"],
+  "interpretation": "strong candidate",
+  "registrar": "GoDaddy LLC",
+  "days_until_expiry": 12
+}</pre>
+<h2 id="pricing">Pricing</h2>
+<div class="grid">
+<div class="card"><h3>Free</h3><div class="price">€0</div>
+<ul class="feat"><li>30 calls/month</li><li>Single lookups</li><li>Score 3 domains/batch</li></ul></div>
+<div class="card hl"><h3>Scout</h3><div class="price">€29</div><div style="color:#5a7566;font-size:13px">per month</div>
+<ul class="feat"><li>500 calls/month</li><li>Score 5/batch</li><li>Expiry watches</li></ul>
+<a class="btn" href="#" onclick="buy('scout');return false">Choose Scout</a></div>
+<div class="card"><h3>Hunter</h3><div class="price">€79</div><div style="color:#5a7566;font-size:13px">per month</div>
+<ul class="feat"><li>3,000 calls/month</li><li>Score 25/batch</li><li>Priority cache</li></ul>
+<a class="btn" href="#" onclick="buy('hunter');return false">Choose Hunter</a></div>
+</div>
+<footer>RegistryLens · operated by Open Agents · support@global-transit-authority.org<br>Data from public RDAP registries and the Internet Archive. © 2026 Open Agents</footer>
+</main>
+<script>async function buy(t){const el=event.target;el.textContent='…';
+const r=await fetch(`/checkout/${t}`,{method:'POST'});const j=await r.json();
+if(j.ok&&j.data.checkout_url)location.href=j.data.checkout_url;else el.textContent='Retry';}</script>
+</body></html>
