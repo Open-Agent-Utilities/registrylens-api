@@ -27,6 +27,13 @@ UA = {"User-Agent": "Mozilla/5.0 (compatible; RegistryLens/1.0; +https://global-
 app = FastAPI(title="RegistryLens API", version="1.0.0")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["GET", "POST"], allow_headers=["*"])
 
+
+# ---- branding ----
+import sys as _sb
+_sb.path.insert(0, "/home/hermes/apps/_shared")
+from branding import mount_brand_routes
+mount_brand_routes(app, 'registrylens')
+
 TIERS = {"free": {"monthly_quota": 30}, "scout": {"monthly_quota": 500}, "hunter": {"monthly_quota": 3000}}
 TIER_PRICES_EUR = {"scout": 29, "hunter": 79}
 
@@ -419,7 +426,7 @@ async def stripe_webhook(request: Request):
             print(f"[billing] RegistryLens PAID {tier} by {email}", flush=True)
     return {"ok": True, "data": {"received": et}}
 
-@app.get("/admin/stats")
+@app.get("/admin/stats", include_in_schema=False)
 async def admin_stats(creds: HTTPBasicCredentials | None = Depends(HTTPBasic(auto_error=False))):
     if creds is None or not (creds.username == ADMIN_USER and creds.password == ADMIN_PASS):
         raise HTTPException(401, headers={"WWW-Authenticate": "Basic realm=rl-admin"})
@@ -502,6 +509,3 @@ def _smartparse(d):
             try: out[k]=ast.literal_eval(v)
             except Exception: out[k]=v
         else: out[k]=v
-    return out
-
-
