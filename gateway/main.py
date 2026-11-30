@@ -407,6 +407,10 @@ async def admin_stats(creds: HTTPBasicCredentials | None = Depends(HTTPBasic(aut
                    "keys": c.execute("SELECT COUNT(*) c FROM api_keys WHERE active=1").fetchone()["c"],
                    "watches": c.execute("SELECT COUNT(*) c FROM expiry_watches WHERE active=1").fetchone()["c"]})
 
+@app.get("/bundle", response_class=HTMLResponse, include_in_schema=False)
+def bundle_page(): return (STATIC / "bundle.html").read_text()
+
+
 STATIC = BASE_DIR / "static"
 
 @app.get("/", response_class=HTMLResponse, include_in_schema=False)
