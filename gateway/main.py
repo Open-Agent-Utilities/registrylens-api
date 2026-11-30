@@ -10,7 +10,7 @@ from pathlib import Path
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, PlainTextResponse
+from fastapi.responses import Response, HTMLResponse, JSONResponse, RedirectResponse, PlainTextResponse
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 
 # Force IPv4 for outbound sockets (VPS has flaky IPv6 resolution)
@@ -509,3 +509,16 @@ def _smartparse(d):
             try: out[k]=ast.literal_eval(v)
             except Exception: out[k]=v
         else: out[k]=v
+
+# ---- ownership proof files (Grok/Glama, static per Atlas) ----
+_GLAMA_JSON = '{"$schema":"https://glama.ai/mcp/schemas/connector.json","claim":"glama_claim_Q6AAcY25nPulVnvCOiu3KagUTXl2RU4E"}'
+_REGISTRY_AUTH = 'v=MCPv1; k=ed25519; p=szSrPH2q/K+rmyldoe9VweewFoEVPQvZ5yvS05NL8mg='
+
+@app.get("/.well-known/glama.json", include_in_schema=False)
+def _glama_json():
+    return Response(content=_GLAMA_JSON, media_type="application/json")
+
+@app.get("/.well-known/mcp-registry-auth", include_in_schema=False)
+def _registry_auth():
+    return Response(content=_REGISTRY_AUTH + "\n", media_type="text/plain")
+
