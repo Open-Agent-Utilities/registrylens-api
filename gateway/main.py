@@ -24,7 +24,7 @@ DB_PATH = os.environ.get("RL_DB_PATH", str(BASE_DIR / "data" / "registrylens.db"
 ADMIN_USER = "rladmin"; ADMIN_PASS = os.environ.get("RL_ADMIN_PASS", "RegLens-adm1n-2026")
 UA = {"User-Agent": "Mozilla/5.0 (compatible; RegistryLens/1.0; +https://global-transit-authority.org)"}
 
-app = FastAPI(title="RegistryLens API", version="1.0.0")
+app = FastAPI(title="RegistryLens API", version="1.0.0", docs_url=None)
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["GET", "POST"], allow_headers=["*"])
 
 
@@ -447,8 +447,6 @@ def home(): return (STATIC / "rl_home.html").read_text()
 @app.get("/docs", response_class=HTMLResponse)
 def docs(): return (STATIC / "rl_docs.html").read_text()
 
-@app.get("/robots.txt")
-def robots(): return PlainTextResponse("User-agent: *\nAllow: /\n")
 
 @app.get("/.well-known/mcp-manifest.json")
 def mcp_manifest():
@@ -521,4 +519,9 @@ def _glama_json():
 @app.get("/.well-known/mcp-registry-auth", include_in_schema=False)
 def _registry_auth():
     return Response(content=_REGISTRY_AUTH + "\n", media_type="text/plain")
+# ---- SEO: sitemap.xml + robots.txt (shared module) ----
+import sys as _sse
+_sse.path.insert(0, "/home/hermes/apps/_shared")
+from seo import mount_seo_routes as _msr, audit_pages as _audp
+_SEO_INFO = _msr(app, 'registrylens')
 
