@@ -162,12 +162,17 @@ def domain_score(domain: str) -> dict:
                                "moderate" if score >= 35 else "weak/cleanup needed")}
 
 # ---- DB / keys -------------------------------------------------------------
+
+
+
 def _conn():
     Path(DB_PATH).parent.mkdir(parents=True, exist_ok=True)
     c = sqlite3.connect(DB_PATH, timeout=30); c.row_factory = sqlite3.Row
     c.execute("PRAGMA journal_mode=WAL"); return c
 conn = _conn
 _LOCK = threading.Lock()
+
+conn = _conn  # compat alias (self-serve IP guard)
 
 def migrate():
     with _conn() as c:
