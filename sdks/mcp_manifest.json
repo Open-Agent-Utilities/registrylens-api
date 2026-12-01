@@ -1,76 +1,107 @@
 {
- "name": "registry-lens",
- "description": "Domain registration intelligence: RDAP whois, Wayback Machine history, live DNS posture, aged-domain composite scoring (0-100), batch ranking, expiry watches. Free 30 calls/mo no card.",
- "server": {
-  "transport": "http",
-  "base_url": "https://global-transit-authority.org",
-  "auth": {
-   "type": "bearer",
-   "key_env": "REGISTRYLENS_API_KEY",
-   "free_key_signup": "https://global-transit-authority.org/docs"
+  "name": "registry-lens",
+  "description": "RDAP registration dates, Wayback history and batch domain scoring.",
+  "server": {
+    "transport": "streamable-http",
+    "base_url": "https://global-transit-authority.org",
+    "auth": {
+      "type": "bearer",
+      "key_env": "REGISTRYLENS_API_KEY",
+      "free_key_signup": "https://global-transit-authority.org/docs"
+    },
+    "url": "https://global-transit-authority.org/mcp"
+  },
+  "tools": [
+    {
+      "name": "rl_lookup",
+      "description": "RDAP: registrar, dates, age, nameservers",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "domain": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "domain"
+        ]
+      }
+    },
+    {
+      "name": "rl_history",
+      "description": "Wayback continuity summary",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "domain": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "domain"
+        ]
+      }
+    },
+    {
+      "name": "rl_score",
+      "description": "Composite aged-domain score 0-100",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "domain": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "domain"
+        ]
+      }
+    },
+    {
+      "name": "rl_score_batch",
+      "description": "Rank domains best-first (up to 3 on free plans or 25 on paid plans)",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "domains": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "domains"
+        ]
+      }
+    },
+    {
+      "name": "rl_website_trust",
+      "description": "Get public registration, archive, DNS and HTTPS certificate evidence for a domain.",
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "domain"
+        ],
+        "properties": {
+          "domain": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  ],
+  "tiers": {
+    "free": {
+      "calls": 30
+    },
+    "scout": {
+      "price_eur": 29,
+      "calls": 500
+    },
+    "hunter": {
+      "price_eur": 79,
+      "calls": 3000
+    }
   }
- },
- "tools": [
-  {
-   "name": "rl_lookup",
-   "method": "GET",
-   "path": "/v1/domains/lookup",
-   "params": {
-    "d": "example.com"
-   },
-   "description": "RDAP record: registrar, created/expires, age, nameservers"
-  },
-  {
-   "name": "rl_history",
-   "method": "GET",
-   "path": "/v1/domains/history",
-   "params": {
-    "d": "example.com"
-   },
-   "description": "Wayback snapshot history and continuity"
-  },
-  {
-   "name": "rl_posture",
-   "method": "GET",
-   "path": "/v1/domains/posture",
-   "params": {
-    "d": "example.com"
-   },
-   "description": "Live DNS posture + parking detection"
-  },
-  {
-   "name": "rl_score",
-   "method": "GET",
-   "path": "/v1/domains/score",
-   "params": {
-    "d": "example.com"
-   },
-   "description": "Composite aged-domain score 0-100 with buy signals"
-  },
-  {
-   "name": "rl_score_batch",
-   "method": "POST",
-   "path": "/v1/domains/score-batch",
-   "body": {
-    "domains": [
-     "a.com",
-     "b.com"
-    ]
-   },
-   "description": "Rank up to 25 domains best-first"
-  }
- ],
- "tiers": {
-  "free": {
-   "calls": 30
-  },
-  "scout": {
-   "price_eur": 29,
-   "calls": 500
-  },
-  "hunter": {
-   "price_eur": 79,
-   "calls": 3000
-  }
- }
 }

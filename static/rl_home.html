@@ -30,7 +30,7 @@ footer{border-top:1px solid var(--line);margin-top:52px;padding:18px 0;color:#5a
 </style></head><body>
 <header><div class="wrap" style="display:flex;justify-content:space-between;align-items:center;padding:0">
 <div class="logo">🔎 RegistryLens</div>
-<nav><a href="#pricing">Pricing</a><a href="/docs">Docs</a><a href="mailto:support@global-transit-authority.org">Contact</a></nav>
+<nav><a href="#pricing">Pricing</a><a href="/docs">Docs</a><a href="mailto:support@global-transit-authority.org">Contact</a><a href="/domain-age-checker">Domain age &amp; expiry</a><a href="/website-trust-checker">Website trust checker</a></nav>
 </div></header>
 <main class="wrap">
 <h1>Know a domain's full story before you buy it.</h1>
@@ -65,7 +65,7 @@ footer{border-top:1px solid var(--line);margin-top:52px;padding:18px 0;color:#5a
 <ul class="feat"><li>3,000 calls/month</li><li>Score 25/batch</li><li>Priority cache</li></ul>
 <a class="btn" href="#" onclick="buy('hunter');return false">Choose Hunter</a></div>
 </div>
-<footer>RegistryLens · operated by Open Agents · support@global-transit-authority.org<br>Data from public RDAP registries and the Internet Archive. © 2026 Open Agents</footer>
+<footer>RegistryLens · operated by Open Agents · support@global-transit-authority.org<br>Data from public RDAP registries and the Internet Archive. © 2026 Open Agents <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a></footer>
 </main>
 <script>async function buy(t){const el=event.target;el.textContent='…';
 const r=await fetch(`/checkout/${t}`,{method:'POST'});const j=await r.json();

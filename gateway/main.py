@@ -50,7 +50,8 @@ async def cached(key: str, ttl_sec: int, fn):
         if hasattr(r, "__await__"): val = await r
         elif callable(r): val = await asyncio.get_running_loop().run_in_executor(None, r)
         else: val = r
-        _cache[key] = (time.monotonic(), val)
+        if not (isinstance(val, dict) and val.get("registration_status") == "unknown"):
+            _cache[key] = (time.monotonic(), val)
         return val
 
 def http_get(url, timeout=20, headers=None):
@@ -66,42 +67,20 @@ _RDAP_BOOT = "https://rdap.org/domain/"
 
 def rdap_lookup(domain: str) -> dict:
     """Standard RDAP bootstrap: rdap.org redirects to the right registry."""
+    from http.client import HTTPException as HTTPClientError
     try:
         j = json.loads(http_get(_RDAP_BOOT + domain, timeout=25))
     except urllib.error.HTTPError as e:
-        if e.code == 404: return {"domain": domain, "registered": False, "available_hint": True}
-        return {"domain": domain, "error": f"rdap_http_{e.code}"}
-    except Exception as e:
-        return {"domain": domain, "error": str(e)[:120]}
-    events = {e.get("eventAction"): e.get("eventDate") for e in j.get("events", []) or []}
-    ents = j.get("entities", []) or []
-    registrar = ""
-    for en in ents:
-        roles = en.get("roles", []) or []
-        if "registrar" in roles:
-            v = (en.get("vcardArray") or [None, []])
-            for item in (v[1] or []):
-                if item and item[0] == "fn": registrar = item[3]; break
-    ns = [s.get("ldhName", "") for s in (j.get("nameservers") or [])]
-    status = j.get("status", []) or []
-    exp = events.get("expiration")
-    days_left = None
-    if exp:
-        try:
-            days_left = (datetime.fromisoformat(exp.replace("Z", "+00:00")) -
-                         datetime.now(timezone.utc)).days
-        except Exception: pass
-    created = events.get("registration") or events.get("created") or events.get("activated")
-    age_days = None
-    if created:
-        try:
-            age_days = (datetime.now(timezone.utc) -
-                        datetime.fromisoformat(created.replace("Z", "+00:00"))).days
-        except Exception: pass
-    return {"domain": domain, "registered": True, "registrar": registrar,
-            "created_utc": created, "expires_utc": exp, "updated_utc": events.get("last changed"),
-            "age_days": age_days, "age_years": round(age_days / 365.25, 1) if age_days else None,
-            "days_until_expiry": days_left, "nameservers": ns[:8], "status_flags": status[:8]}
+        upstream_host = urllib.parse.urlsplit(e.geturl()).hostname
+        bootstrap_host = urllib.parse.urlsplit(_RDAP_BOOT).hostname
+        if e.code == 404 and upstream_host and upstream_host != bootstrap_host:
+            return {"domain": domain, "registered": False, "registration_status": "not_found", "available_hint": True}
+        return {"domain": domain, "registered": None, "registration_status": "unknown", "error": f"rdap_http_{e.code}"}
+    except (OSError, ValueError, HTTPClientError):
+        return {"domain": domain, "registered": None, "registration_status": "unknown", "error": "rdap_unavailable"}
+    if not isinstance(j, dict) or j.get("objectClassName") != "domain":
+        return {"domain": domain, "registered": None, "registration_status": "unknown", "error": "rdap_invalid_response"}
+    return rdap_record(domain, j)
 
 def dns_posture(domain: str) -> dict:
     """A/MX/NS + SPF via Cloudflare DoH — cheap liveness check."""
@@ -147,7 +126,8 @@ def wayback_history(domain: str) -> dict:
 def domain_score(domain: str) -> dict:
     """Composite aged-domain score: RDAP age + Wayback continuity + liveness. Not backlink data."""
     w = rdap_lookup(domain)
-    if not w.get("registered"): return {"domain": domain, "registered": False}
+    if w["registered"] is not True:
+        return w
     wb = wayback_history(domain)
     dp = dns_posture(domain)
     age_y = w.get("age_years") or 0
@@ -160,7 +140,7 @@ def domain_score(domain: str) -> dict:
     if dp["parked_signals"]: flags.append("parked")
     if not dp["has_website"]: flags.append("no_site_live")
     if wb.get("coverage_gaps_over_2yrs"): flags.append("history_gap")
-    return {"domain": domain, "composite_score": score,
+    return {"domain": domain, "composite_score": score, "registered": True, "registration_status": "registered",
             "components": {"age_years": age_y, "wayback_continuity": hist,
                             "website_live": dp["has_website"], "mail_setup": dp["mx"]},
             "flags": flags, "registrar": w.get("registrar"),
@@ -244,7 +224,7 @@ async def meter_mw(request, call_next):
         with _LOCK, _conn() as c:
             c.execute("INSERT INTO usage_month VALUES(?,?,1) ON CONFLICT(month,key_hash) DO UPDATE SET calls=calls+1",
                       (_month(), kr["key_hash"]))
-        resp.headers["X-QuotaRemaining"] = str(max(0, remaining(kr["tier"], kr["key_hash"]) - 1))
+        resp.headers["X-QuotaRemaining"] = str(max(0, remaining(kr["tier"], kr["key_hash"])))
     return resp
 
 def ok(data, **meta): return {"ok": True, "data": data, "meta": meta or {}}
@@ -272,11 +252,11 @@ def health(): return ok({"status": "up", "service": "RegistryLens", "version": "
 @app.get("/v1/domains/lookup")
 async def ep_lookup(request: Request, d: str, auth: dict = Depends(auth_dep)):
     request.state.rl_key = auth
-    d = d.strip().lower().rstrip(".")
-    if not re.match(r"^[a-z0-9][a-z0-9.-]*\.[a-z]{2,}$", d):
-        raise HTTPException(400, detail={"error": "invalid_domain"})
-    data = await cached(f"rdap:{d}", 900, lambda: asyncio.to_thread(rdap_lookup, d))
-    return ok(data, source="RDAP")
+    try:
+        domain = domain_name(d)
+    except ValueError:
+        raise HTTPException(400, detail={"error": "invalid_domain"}) from None
+    return ok(await _read_registration(domain), source="RDAP")
 
 @app.get("/v1/domains/history")
 async def ep_history(request: Request, d: str, auth: dict = Depends(auth_dep)):
@@ -309,8 +289,10 @@ async def ep_score_batch(request: Request, auth: dict = Depends(auth_dep)):
     for dm in domains:
         r = await cached(f"score:{dm}", 1800, lambda dm=dm: asyncio.to_thread(domain_score, dm))
         out.append(r)
-    out.sort(key=lambda x: -(x.get("composite_score") or -1))
-    return ok({"ranked": out, "best_pick": out[0]["domain"] if out and out[0].get("composite_score") is not None else None})
+    scored = [result for result in out if result.get("composite_score") is not None]
+    unscored = [result for result in out if result.get("composite_score") is None]
+    scored.sort(key=lambda result: result["composite_score"], reverse=True)
+    return ok({"ranked": scored + unscored, "best_pick": scored[0]["domain"] if scored else None})
 
 @app.post("/v1/watches")
 async def ep_watch(request: Request, auth: dict = Depends(auth_dep)):
@@ -448,22 +430,13 @@ def home(): return (STATIC / "rl_home.html").read_text()
 def docs(): return (STATIC / "rl_docs.html").read_text()
 
 
-@app.get("/.well-known/mcp-manifest.json")
-def mcp_manifest():
-    return JSONResponse(content=json.loads((BASE_DIR / "sdks" / "mcp_manifest.json").read_text()))
 
 # ---- MCP streamable-HTTP transport (/mcp and /v1/mcp) ----
-import sys as _sys, ast
+import sys as _sys
 _sys.path.insert(0, "/home/hermes/apps/_shared")
-from mcp_transport import build_mcp_router, _proxy
-import urllib.request as _uq
+from mcp_transport import build_mcp_router, _proxy, format_tool_path
 
-def _mcp_selfkey():
-    req = _uq.Request("http://127.0.0.1:8806/keys/self-serve",
-        data=b'{"email":"mcp-proxy@internal"}', headers={"Content-Type":"application/json"}, method="POST")
-    return json.loads(_uq.urlopen(req, timeout=60).read())["data"]["api_key"]
 
-_MCP_PROXY_KEY = {"k": 'rl_Eo4pyzPtJR6I-2L45qg5xPgO7SGGUry-'}
 _MCP_PORT = 8806
 _MCP_NAME, _MCP_VER, _MCP_DESC = ('registry-lens', '1.1.0', 'Domain registration intelligence: RDAP, Wayback history, scoring.')
 
@@ -474,39 +447,37 @@ _MCP_TOOL_TABLE = [
      "schema": {'type': 'object', 'properties': {'domain': {'type': 'string'}}, 'required': ['domain']}, "body": None},
     {"name": 'rl_score', "description": 'Composite aged-domain score 0-100', "method": 'GET', "path": '/v1/domains/score?d={domain}',
      "schema": {'type': 'object', 'properties': {'domain': {'type': 'string'}}, 'required': ['domain']}, "body": None},
-    {"name": 'rl_score_batch', "description": 'Rank up to 25 domains best-first', "method": 'POST', "path": '/v1/domains/score-batch',
+    {"name": 'rl_score_batch', "description": 'Rank domains best-first (up to 3 on free plans or 25 on paid plans)', "method": 'POST', "path": '/v1/domains/score-batch',
      "schema": {'type': 'object', 'properties': {'domains': {'type': 'array', 'items': {'type': 'string'}}}, 'required': ['domains']}, "body": {'domains': '{domains}'}},
+    {'name': 'rl_website_trust', 'description': 'Get public registration, archive, DNS and HTTPS certificate evidence for a domain.', 'method': 'POST', 'path': '/v1/trust', 'schema': {'type': 'object', 'required': ['domain'], 'properties': {'domain': {'type': 'string'}}}, 'body': True},
 ]
 
-def _mcp_handler(tool, args):
+def _mcp_handler(tool, args, caller_key):
     props = (tool.get("schema") or {}).get("properties", {})
     filled = {k: v for k, v in args.items()}
     for k, spec_ in props.items():
         if k not in filled and isinstance(spec_, dict) and "default" in spec_:
             filled[k] = spec_["default"]
-    class _D(dict):
-        def __missing__(self,k): return ""
-    A=_D(filled)
-    path = tool["path"].format_map(A)
-    token = _MCP_PROXY_KEY["k"]
+    path = format_tool_path(tool["path"], filled)
     payload = None
-    if tool["method"] == "POST" and tool["body"]:
-        payload = _smartparse({k: (v.format_map(_D(filled)) if isinstance(v, str) else v)
-                               for k, v in tool["body"].items()})
-    out = _proxy(f"http://127.0.0.1:{_MCP_PORT}", path, token=token, payload=payload)
+    if tool["name"] == "rl_score_batch":
+        domains = filled.get("domains")
+        if not isinstance(domains, list) or not domains or not all(isinstance(domain, str) for domain in domains):
+            raise ValueError("domains must be a non-empty array of strings")
+        payload = {"domains": domains}
+    elif tool["name"] == "rl_website_trust":
+        payload = {"domain": filled.get("domain")}
+    out = _proxy(f"http://127.0.0.1:{_MCP_PORT}", path, token=caller_key, payload=payload)
     return out.get("data", out) if isinstance(out, dict) else out
 
 _build_tools = [{"name": t["name"], "description": t["description"], "inputSchema": t["schema"],
-                 "handler": (lambda a, t=t: _mcp_handler(t, a))} for t in _MCP_TOOL_TABLE]
-app.include_router(build_mcp_router(_MCP_NAME, _MCP_VER, _MCP_DESC, _MCP_PORT, _build_tools))
+                 "caller_bound": True, "handler": (lambda arguments, caller_key, t=t: _mcp_handler(t, arguments, caller_key))} for t in _MCP_TOOL_TABLE]
+app.include_router(build_mcp_router(
+    _MCP_NAME, _MCP_VER, _MCP_DESC, _MCP_PORT, _build_tools,
+    manifest=json.loads((BASE_DIR / "sdks" / "mcp_manifest.json").read_text()),
+))
 
-def _smartparse(d):
-    out={}
-    for k,v in d.items():
-        if isinstance(v,str):
-            try: out[k]=ast.literal_eval(v)
-            except Exception: out[k]=v
-        else: out[k]=v
+
 
 # ---- ownership proof files (Grok/Glama, static per Atlas) ----
 _GLAMA_JSON = '{"$schema":"https://glama.ai/mcp/schemas/connector.json","claim":"glama_claim_Q6AAcY25nPulVnvCOiu3KagUTXl2RU4E"}'
@@ -522,6 +493,52 @@ def _registry_auth():
 # ---- SEO: sitemap.xml + robots.txt (shared module) ----
 import sys as _sse
 _sse.path.insert(0, "/home/hermes/apps/_shared")
-from seo import mount_seo_routes as _msr, audit_pages as _audp
-_SEO_INFO = _msr(app, 'registrylens')
+from _shared_mirror.public_utility import Observations, domain_name, mount_public_utilities
+from _shared_mirror.registration_record import rdap_record
+from _shared_mirror.registry_tools import REGISTRATION_PAGE, public_registration, registration_observation
+
+_public_observations = Observations()
+
+
+async def _read_registration(domain):
+    return await registration_observation(domain, rdap_lookup, _public_observations)
+
+
+async def _public_registration(domain, body):
+    return public_registration(await _read_registration(domain))
+
+
+_public_pages = {
+    "/domain-age-checker": {**REGISTRATION_PAGE, "read": _public_registration},
+}
+from _shared_mirror.public_utility import json_object
+from _shared_mirror.trust_checks import TRUST_PAGE, website_evidence
+
+_trust_observations = Observations(capacity=64, parallel=3)
+
+
+async def _read_trust(domain, body):
+    return await _trust_observations.get(("trust", domain),
+        lambda: website_evidence(domain, _read_registration, wayback_history), ttl=300)
+
+
+@app.post("/v1/trust")
+async def trust_evidence(request: Request, auth: dict = Depends(auth_dep)):
+    request.state.rl_key = auth
+    body = await json_object(request)
+    try:
+        return ok(await _read_trust(domain_name(body.get("domain")), body))
+    except ValueError as error:
+        raise HTTPException(400, detail=str(error)) from None
+
+
+_public_pages["/website-trust-checker"] = {**TRUST_PAGE, "read": _read_trust}
+
+_public_paths = mount_public_utilities(
+    app, origin="https://global-transit-authority.org", brand="RegistryLens",
+    contact="support@global-transit-authority.org", static=STATIC, pages=_public_pages,
+)
+
+from _shared_mirror.seo import mount_seo_routes as _msr, audit_pages as _audp
+_SEO_INFO = _msr(app, 'registrylens', extra_paths=_public_paths)
 
