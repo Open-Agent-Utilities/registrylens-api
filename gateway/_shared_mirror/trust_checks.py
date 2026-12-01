@@ -127,12 +127,17 @@ async def website_evidence(domain, registration_lookup, archive_lookup, *, dns=d
     if "error" in archived:
         archive_status, archive_summary = "unknown", "The public archive did not return a usable sample."
     elif archived.get("snapshots_yearly_sample"):
-        archive_status, archive_summary = "observed", "The archive returned a historical sample for this domain."
+        archive_status = "observed"
+        archive_summary = ("The archive sample reached its limit. More recent captures may exist."
+                           if archived.get("sample_limit_reached") else "The archive returned a historical sample for this domain.")
     else:
         archive_status, archive_summary = "no_sample", "The archive returned an empty sample."
     archive_finding = finding("Public archive history", archive_status, archive_summary, ARCHIVE_SOURCE, utc_now(),
-                              earliest_year=archived.get("first_seen_year"), last_year=archived.get("last_seen_year"),
-                              samples=archived.get("snapshots_yearly_sample", archived.get("snapshots")))
+                              sample_first_year=archived.get("sample_first_year"),
+                              sample_last_year=archived.get("sample_last_year"),
+                              sample_count=archived.get("snapshots_yearly_sample", archived.get("snapshots")),
+                              sample_limit=archived.get("sample_limit"),
+                              sample_limit_reached=archived.get("sample_limit_reached"))
     findings = [registration_finding, archive_finding, *connection]
     completed = sum(item["status"] != "unknown" for item in findings)
     return {"domain":domain, "observed_at":utc_now(),

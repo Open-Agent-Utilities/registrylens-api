@@ -120,8 +120,8 @@
       entry.append(node("h3", item.label), node("p", nice(item.status), "value"), node("p", item.summary));
       const labels = {
         created_utc: ["Current registration", true], expires_utc: ["Published expiry", true],
-        registrar: ["Registrar"], earliest_year: ["First sampled year"], last_year: ["Last sampled year"],
-        samples: ["Archive samples"], public_address_count: ["Public address count"],
+        registrar: ["Registrar"], sample_first_year: ["First year in sample"], sample_last_year: ["Last year in sample"],
+        sample_count: ["Archive sample size"], public_address_count: ["Public address count"],
         expires: ["Certificate expiry", true], issuer: ["Issuer"], protocol: ["TLS version"],
       };
       for (const [key, [title, asDate]] of Object.entries(labels)) {

@@ -104,20 +104,22 @@ def dns_posture(domain: str) -> dict:
             "parked_signals": parked_signals[:2]}
 
 def wayback_history(domain: str) -> dict:
-    """First/last snapshot + yearly coverage from Wayback CDX (collapsed to 1/year)."""
+    """Bounded Wayback CDX sample grouped by month."""
     try:
         url = (f"https://web.archive.org/cdx/search/cdx?url={domain}&output=json&fl=timestamp"
                "&collapse=timestamp:6&limit=200")
         rows = json.loads(http_get(url, timeout=30))
         ts = [r[0] for r in rows[1:]]
-        if not ts: return {"snapshots": 0}
+        if not ts: return {"snapshots": 0, "sample_limit": 200, "sample_limit_reached": False}
         years = sorted({int(t[:4]) for t in ts})
         first, last = ts[0], ts[-1]
         gaps = []
         for a, b in zip(years, years[1:]):
             if b - a > 2: gaps.append({"from": a, "to": b})
         return {"snapshots_yearly_sample": len(ts), "first_seen_year": years[0],
-                "last_seen_year": years[-1], "years_active": len(years),
+                "last_seen_year": years[-1], "sample_first_year": years[0],
+                "sample_last_year": years[-1], "sample_limit": 200, "sample_limit_reached": len(ts) >= 200,
+                "years_active": len(years),
                 "year_span": years[-1] - years[0] + 1, "coverage_gaps_over_2yrs": gaps[:5],
                 "history_score": min(100, len(years) * 8)}
     except Exception as e:
@@ -251,12 +253,13 @@ def health(): return ok({"status": "up", "service": "RegistryLens", "version": "
 
 @app.get("/v1/domains/lookup")
 async def ep_lookup(request: Request, d: str, auth: dict = Depends(auth_dep)):
-    request.state.rl_key = auth
     try:
         domain = domain_name(d)
     except ValueError:
         raise HTTPException(400, detail={"error": "invalid_domain"}) from None
-    return ok(await _read_registration(domain), source="RDAP")
+    result = await _read_registration(domain)
+    request.state.rl_key = auth
+    return ok(result, source="RDAP")
 
 @app.get("/v1/domains/history")
 async def ep_history(request: Request, d: str, auth: dict = Depends(auth_dep)):
@@ -497,15 +500,20 @@ from _shared_mirror.public_utility import Observations, domain_name, mount_publi
 from _shared_mirror.registration_record import rdap_record
 from _shared_mirror.registry_tools import REGISTRATION_PAGE, public_registration, registration_observation
 
-_public_observations = Observations()
+_public_observations = Observations(parallel=2)
+_agent_observations = Observations(parallel=3)
 
 
 async def _read_registration(domain):
+    return await registration_observation(domain, rdap_lookup, _agent_observations)
+
+
+async def _read_public_registration(domain):
     return await registration_observation(domain, rdap_lookup, _public_observations)
 
 
 async def _public_registration(domain, body):
-    return public_registration(await _read_registration(domain))
+    return public_registration(await _read_public_registration(domain))
 
 
 _public_pages = {
@@ -514,22 +522,26 @@ _public_pages = {
 from _shared_mirror.public_utility import json_object
 from _shared_mirror.trust_checks import TRUST_PAGE, website_evidence
 
-_trust_observations = Observations(capacity=64, parallel=3)
+_trust_observations = Observations(capacity=64, parallel=2)
+_trust_agent_observations = Observations(capacity=64, parallel=3)
 
 
-async def _read_trust(domain, body):
-    return await _trust_observations.get(("trust", domain),
-        lambda: website_evidence(domain, _read_registration, wayback_history), ttl=300)
+async def _read_trust(domain, body, *, agent=False):
+    observations = _trust_agent_observations if agent else _trust_observations
+    registration = _read_registration if agent else _read_public_registration
+    return await observations.get(("trust", domain),
+        lambda: website_evidence(domain, registration, wayback_history), ttl=300)
 
 
 @app.post("/v1/trust")
 async def trust_evidence(request: Request, auth: dict = Depends(auth_dep)):
-    request.state.rl_key = auth
     body = await json_object(request)
     try:
-        return ok(await _read_trust(domain_name(body.get("domain")), body))
+        result = await _read_trust(domain_name(body.get("domain")), body, agent=True)
     except ValueError as error:
         raise HTTPException(400, detail=str(error)) from None
+    request.state.rl_key = auth
+    return ok(result)
 
 
 _public_pages["/website-trust-checker"] = {**TRUST_PAGE, "read": _read_trust}
