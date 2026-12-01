@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 from collections import OrderedDict, defaultdict, deque
 from datetime import datetime, timezone
+from hashlib import sha256
 from html import escape
 import json
 from pathlib import Path
@@ -121,6 +122,10 @@ def mount_public_utilities(app, *, origin, brand, contact, static, pages):
     budget = PublicBudget()
     static = Path(static)
     routes = list(pages)
+    assets = (static / "public_tool.css", static / "public_tool.js")
+    asset_version = sha256(b"".join(path.read_bytes() for path in assets)).hexdigest()[:12]
+    stylesheet_url = "/assets/public-tool.css?v=" + asset_version
+    script_tag = f'<script defer src="/assets/public-tool.js?v={asset_version}"></script>'
 
     def document(path, title, description, body, *, script=False):
         h = escape
@@ -130,7 +135,7 @@ def mount_public_utilities(app, *, origin, brand, contact, static, pages):
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{h(title)} | {h(brand)}</title><meta name="description" content="{h(description, quote=True)}">
 <link rel="canonical" href="{h(origin + path, quote=True)}">
-<link rel="stylesheet" href="/assets/public-tool.css">{'<script defer src="/assets/public-tool.js"></script>' if script else ''}
+<link rel="stylesheet" href="{stylesheet_url}">{script_tag if script else ''}
 </head><body><a class="skip" href="#main">Skip to content</a>
 <header><div class="frame header"><a class="brand" href="/">{h(brand)}</a><nav aria-label="Primary">{tools}<a href="/docs">API docs</a></nav></div></header>
 <main id="main" class="frame">{body}</main>
