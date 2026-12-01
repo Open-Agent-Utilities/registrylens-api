@@ -14,6 +14,28 @@ curl -X POST https://global-transit-authority.org/mcp -H 'Content-Type: applicat
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
 ```
 
+## Install an MCP client connection
+
+Request a free product key using the Quick start command above. Set the environment variable `REGISTRY_LENS_MCP_API_KEY` to the returned `data.api_key` value.
+
+For Claude Code, merge this entry into your project's `.mcp.json` and launch the client from that environment.
+
+```json
+{
+  "mcpServers": {
+    "registry-lens": {
+      "type": "http",
+      "url": "https://global-transit-authority.org/mcp",
+      "headers": {
+        "Authorization": "Bearer ${REGISTRY_LENS_MCP_API_KEY}"
+      }
+    }
+  }
+}
+```
+
+Other MCP clients can use the same URL with Streamable HTTP and the `Authorization: Bearer YOUR_API_KEY` header. Supply the key through your client's secret input when available. `initialize` and `tools/list` are public. Tool calls require a product key.
+
 ## Deployment shape
 - FastAPI gateway (systemd user service) on the VPS, fronted by a Cloudflare Tunnel
 - SQLite (WAL) for keys, metering, watches, invoices; Stripe (LIVE) subscriptions for paid tiers
