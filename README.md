@@ -45,3 +45,16 @@ the official Specially Designated Nationals (SDN) publication. It returns
 primary-name and alias evidence from normalized names and reordered tokens.
 All candidates require human review. A missing candidate on this list is
 a distinct result from an unavailable publication.
+
+## Compare website trust receipts
+
+Call `rl_website_trust_compare` over MCP or `POST /v1/trust/compare`. Pass
+two original `rl_website_trust` report data objects for the same domain as
+`baseline` and `current`, with the newer report in `current`. Older
+unversioned receipts are supported.
+
+The response compares registration status and dated fields, archive sample
+metadata, public DNS address counts and sampled HTTPS certificate evidence.
+Uncertain checks include a reason. Missing optional fields remain unmeasured
+while valid changes in the same finding still appear. The comparison uses the
+supplied receipts without network requests or storage.

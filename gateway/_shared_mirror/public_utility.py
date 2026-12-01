@@ -99,12 +99,12 @@ class PublicBudget:
         self.total.append(now)
 
 
-async def json_object(request):
+async def json_object(request, *, max_bytes=BODY_LIMIT):
     if request.headers.get("content-type", "").split(";", 1)[0].strip().lower() != "application/json":
         raise HTTPException(415, detail="Send a JSON request.")
     data = bytearray()
     async for chunk in request.stream():
-        if len(data) + len(chunk) > BODY_LIMIT:
+        if len(data) + len(chunk) > max_bytes:
             raise HTTPException(413, detail="The lookup request is too large.")
         data.extend(chunk)
     try:

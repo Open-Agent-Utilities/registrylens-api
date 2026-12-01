@@ -441,9 +441,9 @@ from mcp_transport import build_mcp_router, _proxy, format_tool_path
 
 
 _MCP_PORT = 8806
-_MCP_NAME, _MCP_VER, _MCP_DESC = ('registry-lens', '1.2.0', 'Domain registration and website evidence, EU VAT and IBAN checks, and OFAC SDN name evidence.')
+_MCP_NAME, _MCP_VER, _MCP_DESC = ('registry-lens', '1.3.0', 'Domain registration, website trust and evidence comparison, EU VAT and IBAN checks, and OFAC SDN name evidence.')
 
-from _shared_mirror import vat_iban, ofac_sdn
+from _shared_mirror import vat_iban, ofac_sdn, trust_compare
 
 _MCP_TOOL_TABLE = [
     {"name": 'rl_lookup', "description": 'RDAP: registrar, dates, age, nameservers', "method": 'GET', "path": '/v1/domains/lookup?d={domain}',
@@ -459,6 +459,8 @@ _MCP_TOOL_TABLE = [
      "path":"/v1/entities/vat-iban","schema":vat_iban.SCHEMA,"body":True},
     {"name":"rl_ofac_name_check","description":ofac_sdn.DESCRIPTION,"method":"POST",
      "path":"/v1/entities/ofac-sdn","schema":ofac_sdn.SCHEMA,"body":True},
+    {"name":"rl_website_trust_compare","description":trust_compare.DESCRIPTION,"method":"POST",
+     "path":"/v1/trust/compare","schema":trust_compare.SCHEMA,"body":True},
 ]
 
 def _mcp_handler(tool, args, caller_key):
@@ -598,5 +600,24 @@ async def ofac_name_evidence(request: Request, auth: dict = Depends(auth_dep)):
         result = {"status":"unavailable","source":"OFAC SDN","source_url":ofac_sdn.SOURCE,"matches":None}
     else:
         result = ofac_sdn.lookup(name,publication)
+    request.state.rl_key = auth
+    return ok(result)
+
+
+# The rate cap bounds authenticated work. Successful-call metering is separate.
+_trust_compare_budget = PublicBudget()
+
+
+@app.post("/v1/trust/compare",description=trust_compare.DESCRIPTION,
+          openapi_extra={"requestBody":{"required":True,"content":{"application/json":{"schema":trust_compare.SCHEMA}}}})
+async def compare_trust_evidence(request: Request, auth: dict = Depends(auth_dep)):
+    _trust_compare_budget.spend(auth["key_hash"])
+    try:
+        body = await json_object(request,max_bytes=trust_compare.MAX_BODY_BYTES)
+        result = trust_compare.compare(body)
+    except RecursionError:
+        raise HTTPException(400,detail="Send two website trust receipt objects.") from None
+    except ValueError as error:
+        raise HTTPException(400,detail=str(error)) from None
     request.state.rl_key = auth
     return ok(result)

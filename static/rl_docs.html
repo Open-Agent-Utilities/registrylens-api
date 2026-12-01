@@ -24,8 +24,13 @@ footer{border-top:1px solid #cfe7da;margin-top:44px;padding:16px 0;color:#5a7566
 <p>Call <code>rl_vat_iban_check</code> or <code>POST /v1/entities/vat-iban</code> with your RegistryLens key. Supply <code>vat</code> with an EU or XI prefix, <code>iban</code>, or both. VIES returns valid, invalid or unavailable VAT evidence. IBAN format and checksum are checked locally against the Swift registry. The result leaves account ownership unverified.</p></section>
 <section id="ofac-sdn" tabindex="-1"><h2>OFAC SDN name evidence</h2>
 <p>Call <code>rl_ofac_name_check</code> or <code>POST /v1/entities/ofac-sdn</code> with one <code>name</code> and your RegistryLens key. The dated SDN publication supplies primary names and aliases with their published categories. The tool finds normalized name and reordered-token matches for human review. A name match alone leaves identity unverified.</p></section>
+<section id="trust-compare" tabindex="-1"><h2>Compare website trust receipts</h2>
+<p>Call <code>rl_website_trust_compare</code> over MCP, or <code>POST /v1/trust/compare</code> with your RegistryLens key. Pass the saved report <code>data</code> objects as <code>baseline</code> and <code>current</code> for the same domain.</p>
+<p>The comparison reports changes in RDAP registration evidence, public DNS address counts, Wayback sample metadata and sampled HTTPS certificate evidence. A finding with missing optional values can still report comparable changes.</p>
+<p>Unavailable or stale observations and capped Wayback samples leave that check uncertain. The tool compares the supplied evidence locally. A DNS count can stay the same even when the addresses change.</p>
+</section>
 <footer>RegistryLens · Open Agents · support@global-transit-authority.org</footer>
 <!-- public-tools-start -->
-<section><h2>Public tools</h2><ul><li><a href="/domain-age-checker">Domain age &amp; expiry</a></li><li><a href="/website-trust-checker">Website trust checker</a></li></ul><p>Call <code>rl_lookup</code> for current registration and expiry dates. Call <code>rl_website_trust</code> with <code>{"domain":"example.com"}</code> for technical trust evidence. REST: <code>POST /v1/trust</code> accepts the same JSON with your API key. Each finding includes a source, status, timestamp and supporting values.</p></section>
+<section><h2>Public tools</h2><ul><li><a href="/domain-age-checker">Domain age &amp; expiry</a></li><li><a href="/website-trust-checker">Website trust checker</a></li></ul><p>Call <code>rl_lookup</code> for current registration and expiry dates. Call <code>rl_website_trust</code> with <code>{"domain":"example.com"}</code> for technical trust evidence. REST: <code>POST /v1/trust</code> accepts the same JSON with your API key. Each finding includes a source, status, timestamp and supporting values. <a href="#trust-compare">Compare two reports</a> after a recheck.</p></section>
 <!-- public-tools-end -->
 </body></html>

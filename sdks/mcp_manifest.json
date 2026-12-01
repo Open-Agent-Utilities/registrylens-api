@@ -1,6 +1,6 @@
 {
   "name": "registry-lens",
-  "description": "Domain registration and website evidence, EU VAT and IBAN checks, and OFAC SDN name evidence.",
+  "description": "Domain registration, website trust and evidence comparison, EU VAT and IBAN checks, and OFAC SDN name evidence.",
   "server": {
     "transport": "streamable-http",
     "base_url": "https://global-transit-authority.org",
@@ -125,6 +125,148 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 140
+          }
+        }
+      }
+    },
+    {
+      "name": "rl_website_trust_compare",
+      "description": "Compare two RegistryLens website trust receipts for the same domain and report evidence changes and gaps.",
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "baseline",
+          "current"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "baseline": {
+            "type": "object",
+            "required": [
+              "domain",
+              "observed_at",
+              "findings"
+            ],
+            "properties": {
+              "domain": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 254
+              },
+              "observed_at": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40
+              },
+              "receipt_version": {
+                "type": "integer",
+                "const": 1
+              },
+              "findings": {
+                "type": "array",
+                "maxItems": 4,
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "label",
+                    "status",
+                    "source",
+                    "observed_at",
+                    "evidence"
+                  ],
+                  "properties": {
+                    "label": {
+                      "enum": [
+                        "Registration record",
+                        "Public archive history",
+                        "Public DNS",
+                        "HTTPS certificate"
+                      ]
+                    },
+                    "status": {
+                      "type": "string",
+                      "maxLength": 32
+                    },
+                    "source": {
+                      "type": "string",
+                      "maxLength": 100
+                    },
+                    "observed_at": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 40
+                    },
+                    "evidence": {
+                      "type": "object"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "current": {
+            "type": "object",
+            "required": [
+              "domain",
+              "observed_at",
+              "findings"
+            ],
+            "properties": {
+              "domain": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 254
+              },
+              "observed_at": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40
+              },
+              "receipt_version": {
+                "type": "integer",
+                "const": 1
+              },
+              "findings": {
+                "type": "array",
+                "maxItems": 4,
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "label",
+                    "status",
+                    "source",
+                    "observed_at",
+                    "evidence"
+                  ],
+                  "properties": {
+                    "label": {
+                      "enum": [
+                        "Registration record",
+                        "Public archive history",
+                        "Public DNS",
+                        "HTTPS certificate"
+                      ]
+                    },
+                    "status": {
+                      "type": "string",
+                      "maxLength": 32
+                    },
+                    "source": {
+                      "type": "string",
+                      "maxLength": 100
+                    },
+                    "observed_at": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 40
+                    },
+                    "evidence": {
+                      "type": "object"
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }

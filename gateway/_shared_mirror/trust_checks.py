@@ -12,6 +12,7 @@ import urllib.request
 
 from .public_utility import utc_now
 
+RECEIPT_VERSION = 1
 DNS_SOURCE = "Cloudflare public DNS"
 TLS_SOURCE = "Live TLS on port 443"
 ARCHIVE_SOURCE = "Internet Archive Wayback CDX"
@@ -140,7 +141,7 @@ async def website_evidence(domain, registration_lookup, archive_lookup, *, dns=d
                               sample_limit_reached=archived.get("sample_limit_reached"))
     findings = [registration_finding, archive_finding, *connection]
     completed = sum(item["status"] != "unknown" for item in findings)
-    return {"domain":domain, "observed_at":utc_now(),
+    return {"domain":domain, "observed_at":utc_now(), "receipt_version":RECEIPT_VERSION,
             "summary":f"{completed} of {len(findings)} checks returned evidence. Review the findings together before relying on a site.",
             "coverage":{"checks":len(findings),"with_evidence":completed},"findings":findings,
             "limits":["This report evaluates public technical signals at the observed time.",
