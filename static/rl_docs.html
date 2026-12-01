@@ -20,6 +20,10 @@ footer{border-top:1px solid #cfe7da;margin-top:44px;padding:16px 0;color:#5a7566
 <p><code>POST /v1/watches</code> — <code>{"email":"…","domain":"…","notify_days":30}</code></p>
 <p><code>GET /v1/watches/check?email=</code> — expiry dues</p>
 <h2>Auth</h2><pre>Authorization: Bearer rl_YOUR_KEY</pre>
+<section id="vat-iban" tabindex="-1"><h2>VAT and IBAN evidence</h2>
+<p>Call <code>rl_vat_iban_check</code> or <code>POST /v1/entities/vat-iban</code> with your RegistryLens key. Supply <code>vat</code> with an EU or XI prefix, <code>iban</code>, or both. VIES returns valid, invalid or unavailable VAT evidence. IBAN format and checksum are checked locally against the Swift registry. The result leaves account ownership unverified.</p></section>
+<section id="ofac-sdn" tabindex="-1"><h2>OFAC SDN name evidence</h2>
+<p>Call <code>rl_ofac_name_check</code> or <code>POST /v1/entities/ofac-sdn</code> with one <code>name</code> and your RegistryLens key. The dated SDN publication supplies primary names and aliases with their published categories. The tool finds normalized name and reordered-token matches for human review. A name match alone leaves identity unverified.</p></section>
 <footer>RegistryLens · Open Agents · support@global-transit-authority.org</footer>
 <!-- public-tools-start -->
 <section><h2>Public tools</h2><ul><li><a href="/domain-age-checker">Domain age &amp; expiry</a></li><li><a href="/website-trust-checker">Website trust checker</a></li></ul><p>Call <code>rl_lookup</code> for current registration and expiry dates. Call <code>rl_website_trust</code> with <code>{"domain":"example.com"}</code> for technical trust evidence. REST: <code>POST /v1/trust</code> accepts the same JSON with your API key. Each finding includes a source, status, timestamp and supporting values.</p></section>

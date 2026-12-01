@@ -441,7 +441,9 @@ from mcp_transport import build_mcp_router, _proxy, format_tool_path
 
 
 _MCP_PORT = 8806
-_MCP_NAME, _MCP_VER, _MCP_DESC = ('registry-lens', '1.1.0', 'Domain registration intelligence: RDAP, Wayback history, scoring.')
+_MCP_NAME, _MCP_VER, _MCP_DESC = ('registry-lens', '1.2.0', 'Domain registration and website evidence, EU VAT and IBAN checks, and OFAC SDN name evidence.')
+
+from _shared_mirror import vat_iban, ofac_sdn
 
 _MCP_TOOL_TABLE = [
     {"name": 'rl_lookup', "description": 'RDAP: registrar, dates, age, nameservers', "method": 'GET', "path": '/v1/domains/lookup?d={domain}',
@@ -453,6 +455,10 @@ _MCP_TOOL_TABLE = [
     {"name": 'rl_score_batch', "description": 'Rank domains best-first (up to 3 on free plans or 25 on paid plans)', "method": 'POST', "path": '/v1/domains/score-batch',
      "schema": {'type': 'object', 'properties': {'domains': {'type': 'array', 'items': {'type': 'string'}}}, 'required': ['domains']}, "body": {'domains': '{domains}'}},
     {'name': 'rl_website_trust', 'description': 'Get public registration, archive, DNS and HTTPS certificate evidence for a domain.', 'method': 'POST', 'path': '/v1/trust', 'schema': {'type': 'object', 'required': ['domain'], 'properties': {'domain': {'type': 'string'}}}, 'body': True},
+    {"name":"rl_vat_iban_check","description":vat_iban.DESCRIPTION,"method":"POST",
+     "path":"/v1/entities/vat-iban","schema":vat_iban.SCHEMA,"body":True},
+    {"name":"rl_ofac_name_check","description":ofac_sdn.DESCRIPTION,"method":"POST",
+     "path":"/v1/entities/ofac-sdn","schema":ofac_sdn.SCHEMA,"body":True},
 ]
 
 def _mcp_handler(tool, args, caller_key):
@@ -470,6 +476,8 @@ def _mcp_handler(tool, args, caller_key):
         payload = {"domains": domains}
     elif tool["name"] == "rl_website_trust":
         payload = {"domain": filled.get("domain")}
+    elif tool["body"] is True:
+        payload = filled
     out = _proxy(f"http://127.0.0.1:{_MCP_PORT}", path, token=caller_key, payload=payload)
     return out.get("data", out) if isinstance(out, dict) else out
 
@@ -554,3 +562,41 @@ _public_paths = mount_public_utilities(
 from _shared_mirror.seo import mount_seo_routes as _msr, audit_pages as _audp
 _SEO_INFO = _msr(app, 'registrylens', extra_paths=_public_paths)
 
+
+from _shared_mirror.public_utility import PublicBudget
+
+# Bound authenticated work before parsing. Existing metering applies only to successful results.
+_entity_budget = PublicBudget()
+_sdn_snapshots = Observations(capacity=1,parallel=1)
+
+
+@app.post("/v1/entities/vat-iban",description=vat_iban.DESCRIPTION,
+          openapi_extra={"requestBody":{"required":True,"content":{"application/json":{"schema":vat_iban.SCHEMA}}}})
+async def vat_iban_evidence(request: Request, auth: dict = Depends(auth_dep)):
+    _entity_budget.spend(auth["key_hash"])
+    body = await json_object(request)
+    try:
+        result = await vat_iban.check(body)
+    except ValueError as error:
+        raise HTTPException(400,detail=str(error)) from None
+    request.state.rl_key = auth
+    return ok(result)
+
+
+@app.post("/v1/entities/ofac-sdn",description=ofac_sdn.DESCRIPTION,
+          openapi_extra={"requestBody":{"required":True,"content":{"application/json":{"schema":ofac_sdn.SCHEMA}}}})
+async def ofac_name_evidence(request: Request, auth: dict = Depends(auth_dep)):
+    _entity_budget.spend(auth["key_hash"])
+    body = await json_object(request)
+    try:
+        name = ofac_sdn.request_name(body)
+    except ValueError as error:
+        raise HTTPException(400,detail=str(error)) from None
+    try:
+        publication = await _sdn_snapshots.get("sdn",lambda:asyncio.to_thread(ofac_sdn.snapshot),ttl=3600)
+    except ofac_sdn.SourceUnavailable:
+        result = {"status":"unavailable","source":"OFAC SDN","source_url":ofac_sdn.SOURCE,"matches":None}
+    else:
+        result = ofac_sdn.lookup(name,publication)
+    request.state.rl_key = auth
+    return ok(result)

@@ -31,3 +31,17 @@ Live in production since 2026-11-30. All endpoints verified with real upstream d
 (FRED, CoinGecko, DefiLlama, crt.sh, RDAP, Internet Archive, public RPCs).
 
 Operated by Open Agents · contact: 6neonedge9@gmail.com
+
+## Entity checks
+
+`rl_vat_iban_check` / `POST /v1/entities/vat-iban` takes `vat`, `iban`
+or both. Only VAT is submitted to the European Commission VIES service.
+EU member state and XI prefixes are accepted. IBAN checks use Swift
+IBAN Registry release 103. The server returns format and checksum evidence
+without repeating or storing the submitted IBAN.
+
+`rl_ofac_name_check` / `POST /v1/entities/ofac-sdn` searches one name against
+the official Specially Designated Nationals (SDN) publication. It returns
+primary-name and alias evidence from normalized names and reordered tokens.
+All candidates require human review. A missing candidate on this list is
+a distinct result from an unavailable publication.

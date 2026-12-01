@@ -1,6 +1,6 @@
 {
   "name": "registry-lens",
-  "description": "RDAP registration dates, Wayback history and batch domain scoring.",
+  "description": "Domain registration and website evidence, EU VAT and IBAN checks, and OFAC SDN name evidence.",
   "server": {
     "transport": "streamable-http",
     "base_url": "https://global-transit-authority.org",
@@ -86,6 +86,45 @@
         "properties": {
           "domain": {
             "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "name": "rl_vat_iban_check",
+      "description": "Check one EU VAT registration through VIES, one IBAN format and checksum, or both.",
+      "inputSchema": {
+        "type": "object",
+        "minProperties": 1,
+        "additionalProperties": false,
+        "properties": {
+          "vat": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40
+          },
+          "iban": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        }
+      }
+    },
+    {
+      "name": "rl_ofac_name_check",
+      "description": "Find bounded name and alias candidates in the dated official OFAC SDN list for human review.",
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 140
           }
         }
       }
