@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import asyncio, hashlib, json, os, re, secrets, socket as _sock_mod, sqlite3, threading, time
 import urllib.error, urllib.parse, urllib.request
+from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -172,6 +173,9 @@ def migrate():
             PRIMARY KEY(month, key_hash));
         CREATE TABLE IF NOT EXISTS expiry_watches(id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT,
             domain TEXT, notify_days INT DEFAULT 30, created_utc TEXT, active INT DEFAULT 1);
+        CREATE TABLE IF NOT EXISTS owned_expiry_watches(
+            owner_key_hash TEXT NOT NULL, domain TEXT NOT NULL, notify_days INTEGER NOT NULL,
+            created_utc TEXT NOT NULL, PRIMARY KEY(owner_key_hash, domain));
         CREATE TABLE IF NOT EXISTS invoices(id INTEGER PRIMARY KEY AUTOINCREMENT, created_utc TEXT,
             source TEXT, external_id TEXT, tier TEXT, email TEXT, payload_json TEXT DEFAULT '{}');
         """)
@@ -299,23 +303,37 @@ async def ep_score_batch(request: Request, auth: dict = Depends(auth_dep)):
 
 @app.post("/v1/watches")
 async def ep_watch(request: Request, auth: dict = Depends(auth_dep)):
+    try:
+        body = await request.json()
+        domain = domain_name(body.get("domain"))
+        days = body.get("notify_days", 30)
+        if type(days) not in (int, str):
+            raise ValueError
+        notify_days = int(days)
+        if not 0 <= notify_days < 2**63:
+            raise ValueError
+    except (ValueError, TypeError, AttributeError, RecursionError):
+        raise HTTPException(400, detail={"error": "invalid_watch"}) from None
+    with closing(_conn()) as c, c:
+        saved = c.execute("""
+            INSERT INTO owned_expiry_watches(owner_key_hash, domain, notify_days, created_utc)
+            SELECT key_hash, ?, ?, datetime('now') FROM api_keys WHERE key_hash=? AND active=1
+            ON CONFLICT(owner_key_hash, domain) DO UPDATE SET notify_days=excluded.notify_days
+        """, (domain, notify_days, auth["key_hash"]))
+        if not saved.rowcount:
+            raise HTTPException(403, detail={"error": "key_disabled"})
     request.state.rl_key = auth
-    body = await request.json()
-    email = (body.get("email") or "").strip().lower()
-    domain = (body.get("domain") or "").strip().lower()
-    notify_days = int(body.get("notify_days", 30))
-    if not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", email) or not domain:
-        raise HTTPException(400, detail={"error": "need email + domain"})
-    with _conn() as c:
-        c.execute("INSERT INTO expiry_watches(email,domain,notify_days,created_utc) VALUES(?,?,?,datetime('now'))",
-                  (email, domain, notify_days))
-    return ok({"watch_added": True, "email": email, "domain": domain, "notify_days": notify_days})
+    return ok({"watch_added": True, "domain": domain, "notify_days": notify_days})
 
 @app.get("/v1/watches/check")
-async def ep_watch_check(request: Request, email: str, auth: dict = Depends(auth_dep)):
+async def ep_watch_check(request: Request, response: Response, auth: dict = Depends(auth_dep)):
     request.state.rl_key = auth
-    rows = _conn().execute("SELECT domain,notify_days FROM expiry_watches WHERE email=? AND active=1",
-                           (email.strip().lower(),)).fetchall()
+    response.headers["Cache-Control"] = "private, no-store"
+    with closing(_conn()) as c:
+        rows = c.execute("""
+            SELECT domain, notify_days FROM owned_expiry_watches
+            WHERE owner_key_hash=? ORDER BY domain
+        """, (auth["key_hash"],)).fetchall()
     results = []
     for r in rows:
         w = await cached(f"rdap:{r['domain']}", 900, lambda dm=r["domain"]: asyncio.to_thread(rdap_lookup, dm))
@@ -418,7 +436,7 @@ async def admin_stats(creds: HTTPBasicCredentials | None = Depends(HTTPBasic(aut
     with _conn() as c:
         return ok({"paid": c.execute("SELECT COUNT(*) c FROM invoices WHERE source='stripe'").fetchone()["c"],
                    "keys": c.execute("SELECT COUNT(*) c FROM api_keys WHERE active=1").fetchone()["c"],
-                   "watches": c.execute("SELECT COUNT(*) c FROM expiry_watches WHERE active=1").fetchone()["c"]})
+                   "watches": c.execute("SELECT COUNT(*) c FROM owned_expiry_watches").fetchone()["c"]})
 
 @app.get("/bundle", response_class=HTMLResponse, include_in_schema=False)
 def bundle_page(): return (STATIC / "bundle.html").read_text()

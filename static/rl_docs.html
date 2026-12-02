@@ -17,8 +17,8 @@ footer{border-top:1px solid #cfe7da;margin-top:44px;padding:16px 0;color:#5a7566
 <p><code>GET /v1/domains/posture?d=</code> — live DNS + parking detection</p>
 <p><code>GET /v1/domains/score?d=</code> — composite score + flags</p>
 <p><code>POST /v1/domains/score-batch</code> — body <code>{"domains":["a.com","b.com"]}</code>, ranked best-first</p>
-<p><code>POST /v1/watches</code> — <code>{"email":"…","domain":"…","notify_days":30}</code></p>
-<p><code>GET /v1/watches/check?email=</code> — expiry dues</p>
+<p>Save a domain with <code>POST /v1/watches</code> and <code>{"domain":"example.com"}</code>. The optional <code>notify_days</code> field defaults to 30. Call <code>GET /v1/watches/check</code> with the same RegistryLens key to check its saved domains. Re-add any watches created before key-scoped storage.</p>
+<p>Run checks from your client. The watch endpoints do not send email.</p>
 <h2>Auth</h2><pre>Authorization: Bearer rl_YOUR_KEY</pre>
 <section id="vat-iban" tabindex="-1"><h2>VAT and IBAN evidence</h2>
 <p>Call <code>rl_vat_iban_check</code> or <code>POST /v1/entities/vat-iban</code> with your RegistryLens key. Supply <code>vat</code> with an EU or XI prefix, <code>iban</code>, or both. VIES returns valid, invalid or unavailable VAT evidence. IBAN format and checksum are checked locally against the Swift registry. The result leaves account ownership unverified.</p></section>
