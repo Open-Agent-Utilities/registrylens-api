@@ -441,11 +441,15 @@ from mcp_transport import build_mcp_router, _proxy, format_tool_path
 
 
 _MCP_PORT = 8806
-_MCP_NAME, _MCP_VER, _MCP_DESC = ('registry-lens', '1.3.0', 'Domain registration, website trust and evidence comparison, EU VAT and IBAN checks, and OFAC SDN name evidence.')
+_MCP_NAME, _MCP_VER, _MCP_DESC = ('registry-lens', '1.5.0', 'Domain registration, website trust and evidence comparison, EU VAT and IBAN checks, and OFAC SDN name evidence. Registrar renewal queue.')
 
 from _shared_mirror import vat_iban, ofac_sdn, trust_compare
 
+from _shared_mirror import renewal_queue
+
 _MCP_TOOL_TABLE = [
+    {"name": "rl_renewal_queue", "description": renewal_queue.DESCRIPTION, "method": "POST",
+     "path": "/v1/domains/renewal-queue", "schema": renewal_queue.SCHEMA, "body": True},
     {"name": 'rl_lookup', "description": 'RDAP: registrar, dates, age, nameservers', "method": 'GET', "path": '/v1/domains/lookup?d={domain}',
      "schema": {'type': 'object', 'properties': {'domain': {'type': 'string'}}, 'required': ['domain']}, "body": None},
     {"name": 'rl_history', "description": 'Wayback continuity summary', "method": 'GET', "path": '/v1/domains/history?d={domain}',
@@ -619,5 +623,23 @@ async def compare_trust_evidence(request: Request, auth: dict = Depends(auth_dep
         raise HTTPException(400,detail="Send two website trust receipt objects.") from None
     except ValueError as error:
         raise HTTPException(400,detail=str(error)) from None
+    request.state.rl_key = auth
+    return ok(result)
+
+
+_renewal_budget = PublicBudget()
+
+
+@app.post("/v1/domains/renewal-queue", description=renewal_queue.DESCRIPTION,
+          openapi_extra={"requestBody": {"required": True, "content": {
+              "application/json": {"schema": renewal_queue.SCHEMA}}}})
+async def domain_renewal_queue(request: Request, auth: dict = Depends(auth_dep)):
+    body = await json_object(request, max_bytes=4096)
+    try:
+        domains, horizon = renewal_queue.request_values(body)
+    except ValueError as error:
+        raise HTTPException(400, detail=str(error)) from None
+    _renewal_budget.spend(auth["key_hash"])
+    result = await renewal_queue.review(domains, horizon, _read_registration)
     request.state.rl_key = auth
     return ok(result)
