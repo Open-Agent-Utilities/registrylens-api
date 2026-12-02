@@ -1,13 +1,13 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "org.global-transit-authority/registry-lens",
-  "description": "Domain registration, website trust, EU VAT and IBAN checks, and OFAC SDN name evidence.",
+  "description": "Domain registration and renewal evidence, website trust, VAT/IBAN checks, and OFAC name matches.",
   "title": "RegistryLens",
   "repository": {
     "url": "https://github.com/Open-Agent-Utilities/registrylens-api",
     "source": "github"
   },
-  "version": "1.3.0",
+  "version": "1.5.1",
   "websiteUrl": "https://global-transit-authority.org",
   "remotes": [
     {
@@ -15,13 +15,13 @@
       "url": "https://global-transit-authority.org/mcp",
       "headers": [
         {
-          "description": "Your API key as a Bearer token. Initialize and tools/list work without it, but tool calls need it. Free key: POST https://global-transit-authority.org/keys/self-serve with a JSON body like {\"email\":\"you@example.com\"}",
+          "description": "Free key requires email verification. https://global-transit-authority.org/docs#client-key-setup",
           "isRequired": true,
           "value": "Bearer {api_key}",
           "isSecret": true,
           "variables": {
             "api_key": {
-              "description": "API key for global-transit-authority.org. Free tier available, no card needed.",
+              "description": "Raw API key from mailbox verification or paid fulfillment. The install config adds Bearer.",
               "isRequired": true,
               "isSecret": true
             }
