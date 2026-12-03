@@ -3,3 +3,9 @@ data/ingest_token.txt
 deploy/*.txt
 deploy/stripe_whsec.txt
 deploy/tunnel.json
+mail/
+data/
+*.eml
+.pytest_cache/
+__pycache__/
+.venv/

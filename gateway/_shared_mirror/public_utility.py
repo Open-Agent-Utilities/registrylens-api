@@ -13,6 +13,7 @@ from time import monotonic
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse
+import idna
 
 LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
 RESERVED_SUFFIXES = {"localhost", "local", "internal", "invalid", "test", "example", "onion", "arpa", "home", "lan"}
@@ -23,8 +24,9 @@ def domain_name(value: object) -> str:
     if not isinstance(value, str) or not 1 <= len(value) <= 254:
         raise ValueError("Enter a domain such as example.com.")
     try:
-        domain = value.strip().rstrip(".").encode("idna").decode("ascii").lower()
-    except UnicodeError:
+        domain = idna.encode(value.strip(), uts46=True, transitional=False,
+                             std3_rules=True).decode("ascii").removesuffix(".")
+    except idna.IDNAError:
         raise ValueError("Enter a valid domain such as example.com.") from None
     parts = domain.split(".")
     if (len(domain) > 253 or len(parts) < 2 or not parts[-1][0:1].isalpha()

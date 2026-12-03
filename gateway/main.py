@@ -3,10 +3,11 @@ Skeleton cloned from OnChain Watch. Data: RDAP (verisign/rfc), Wayback CDX, DNS-
 """
 from __future__ import annotations
 
-import asyncio, hashlib, json, os, re, secrets, socket as _sock_mod, sqlite3, threading, time
+import asyncio, hashlib, ipaddress, json, os, re, secrets, shlex, socket as _sock_mod, sqlite3, threading, time
 import urllib.error, urllib.parse, urllib.request
 from contextlib import closing
 from datetime import datetime, timezone
+from http.client import HTTPException as HTTPClientError
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
@@ -22,7 +23,7 @@ _sock_mod.getaddrinfo = _ipv4_only
 
 BASE_DIR = Path(__file__).resolve().parents[1]
 DB_PATH = os.environ.get("RL_DB_PATH", str(BASE_DIR / "data" / "registrylens.db"))
-ADMIN_USER = "rladmin"; ADMIN_PASS = os.environ.get("RL_ADMIN_PASS", "RegLens-adm1n-2026")
+ADMIN_USER = "rladmin"; ADMIN_PASS = os.environ.get("RL_ADMIN_PASS", "")
 UA = {"User-Agent": "Mozilla/5.0 (compatible; RegistryLens/1.0; +https://global-transit-authority.org)"}
 
 app = FastAPI(title="RegistryLens API", version="1.0.0", docs_url=None)
@@ -31,8 +32,13 @@ app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["GET", "P
 
 # ---- branding ----
 import sys as _sb
-_sb.path.insert(0, "/home/hermes/apps/_shared")
+_RUNTIME = Path(__file__).resolve().parents[2] / "_shared"
+if not _RUNTIME.is_dir():
+    _RUNTIME = Path(__file__).resolve().parent / "_runtime"
+_sb.path.insert(0, str(_RUNTIME))
 from branding import mount_brand_routes
+import quota_admission, stripe_checkout
+from gateway_guard import require_admin
 mount_brand_routes(app, 'registrylens')
 
 TIERS = {"free": {"monthly_quota": 30}, "scout": {"monthly_quota": 500}, "hunter": {"monthly_quota": 3000}}
@@ -51,7 +57,8 @@ async def cached(key: str, ttl_sec: int, fn):
         if hasattr(r, "__await__"): val = await r
         elif callable(r): val = await asyncio.get_running_loop().run_in_executor(None, r)
         else: val = r
-        if not (isinstance(val, dict) and val.get("registration_status") == "unknown"):
+        if not (isinstance(val, dict) and (val.get("registration_status") == "unknown"
+                                          or val.get("score_status") == "incomplete" or val.get("error"))):
             _cache[key] = (time.monotonic(), val)
         return val
 
@@ -68,52 +75,108 @@ _RDAP_BOOT = "https://rdap.org/domain/"
 
 def rdap_lookup(domain: str) -> dict:
     """Standard RDAP bootstrap: rdap.org redirects to the right registry."""
-    from http.client import HTTPException as HTTPClientError
     try:
-        j = json.loads(http_get(_RDAP_BOOT + domain, timeout=25))
+        j = json.loads(http_get(_RDAP_BOOT + domain, timeout=25, headers={**UA, "Accept": "application/rdap+json"}))
     except urllib.error.HTTPError as e:
-        upstream_host = urllib.parse.urlsplit(e.geturl()).hostname
-        bootstrap_host = urllib.parse.urlsplit(_RDAP_BOOT).hostname
-        if e.code == 404 and upstream_host and upstream_host != bootstrap_host:
-            return {"domain": domain, "registered": False, "registration_status": "not_found", "available_hint": True}
+        with e:
+            if rdap_not_found(e, domain):
+                return {"domain": domain, "registered": False, "registration_status": "not_found", "available_hint": True}
         return {"domain": domain, "registered": None, "registration_status": "unknown", "error": f"rdap_http_{e.code}"}
-    except (OSError, ValueError, HTTPClientError):
+    except (OSError, ValueError, RecursionError, HTTPClientError):
         return {"domain": domain, "registered": None, "registration_status": "unknown", "error": "rdap_unavailable"}
     if not isinstance(j, dict) or j.get("objectClassName") != "domain":
         return {"domain": domain, "registered": None, "registration_status": "unknown", "error": "rdap_invalid_response"}
     return rdap_record(domain, j)
 
-def dns_posture(domain: str) -> dict:
-    """A/MX/NS + SPF via Cloudflare DoH — cheap liveness check."""
-    recs = {}
-    for rtype in ("A", "MX", "NS", "TXT"):
+def _dns_records(domain, kind, code):
+    query = urllib.parse.urlencode({"name": domain, "type": kind})
+    try:
+        result = json.loads(http_get("https://cloudflare-dns.com/dns-query?" + query,
+                                    timeout=5, headers={"Accept": "application/dns-json"}))
+    except (OSError, ValueError, RecursionError, HTTPClientError):
+        return None
+    if not isinstance(result, dict) or result.get("TC") or type(result.get("Status")) is not int:
+        return None
+    answers = result.get("Answer", [])
+    if result["Status"] == 3:
+        return []
+    if result["Status"] != 0 or not isinstance(answers, list) or not all(isinstance(a, dict) for a in answers):
+        return None
+    selected = [a.get("data") for a in answers if a.get("type") == code]
+    return selected if all(isinstance(value, str) and value for value in selected) else None
+
+
+def _public_dns_addresses(records, family):
+    if records is None:
+        return None
+    try:
+        addresses = [ipaddress.ip_address(record) for record in records]
+    except ValueError:
+        return None
+    if any(address.version != family for address in addresses):
+        return None
+    return any(public_address(str(address)) is not None for address in addresses)
+
+
+def _mail_routes(records):
+    if records is None:
+        return None, "unknown"
+    if len(records) == 1 and records[0].split() == ["0", "."]:
+        return [], "null_mx"
+    hosts = []
+    for record in records:
         try:
-            q = urllib.parse.quote(domain)
-            j = json.loads(http_get(f"https://cloudflare-dns.com/dns-query?name={q}&type={rtype}",
-                                    timeout=15, headers={"Accept": "application/dns-json"}))
-            ans = j.get("Answer") or []
-            vals = [a.get("data", "") for a in ans if a.get("type") in
-                    ({"A": 1, "MX": 15, "NS": 2, "TXT": 16}[rtype],)]
-            recs[rtype] = vals[:6]
-        except Exception:
-            recs[rtype] = []
-    spf = next((t for t in recs["TXT"] if t.lower().startswith("v=spf1")), None)
-    has_mx = bool(recs["MX"])
-    parked_signals = [t for t in recs["TXT"] if "parking" in t.lower() or "sedo" in t.lower() or "afternic" in t.lower()]
-    return {"mx": has_mx, "mx_hosts": [m.split()[-1] for m in recs["MX"]][:4],
-            "spf": spf, "has_website": bool(recs["A"]),
-            "parked_signals": parked_signals[:2]}
+            priority, host = record.split()
+            if not priority.isascii() or not priority.isdecimal() or not 0 <= int(priority) <= 65535:
+                raise ValueError
+            address = domain_name(host)
+        except ValueError:
+            return None, "unknown"
+        hosts.append(address)
+    return hosts, "configured" if hosts else "not_published"
+
+
+def _txt_records(records):
+    if records is None:
+        return None
+    try:
+        return ["".join(shlex.split(value)) if value.startswith('"') else value for value in records]
+    except ValueError:
+        return None
+
+
+def dns_posture(domain: str) -> dict:
+    """Public address, dedicated mail route, and TXT observations via Cloudflare DoH."""
+    ipv4 = _public_dns_addresses(_dns_records(domain, "A", 1), 4)
+    ipv6 = _public_dns_addresses(_dns_records(domain, "AAAA", 28), 6)
+    has_address = True if ipv4 or ipv6 else False if ipv4 is False and ipv6 is False else None
+    hosts, mx_status = _mail_routes(_dns_records(domain, "MX", 15))
+    txt = _txt_records(_dns_records(domain, "TXT", 16))
+    spf = [value for value in txt or () if re.match(r"^v=spf1(?:\s|$)", value, re.IGNORECASE)]
+    parked = [v for v in txt or () if any(marker in v.lower() for marker in ("parking", "sedo", "afternic"))]
+    return {"mx": None if hosts is None else bool(hosts), "mx_hosts": None if hosts is None else hosts[:4],
+            "mx_status": mx_status,
+            "spf": spf[0] if len(spf) == 1 else None,
+            "spf_status": ("unknown" if txt is None else "not_published" if not spf
+                           else "published" if len(spf) == 1 else "multiple_records"),
+            "has_public_address": has_address, "has_website": None,
+            "parked_signals": None if txt is None else parked[:2]}
 
 def wayback_history(domain: str) -> dict:
     """Bounded Wayback CDX sample grouped by month."""
     try:
-        url = (f"https://web.archive.org/cdx/search/cdx?url={domain}&output=json&fl=timestamp"
-               "&collapse=timestamp:6&limit=200")
+        query = urllib.parse.urlencode({"url": domain, "output": "json", "fl": "timestamp",
+                                        "collapse": "timestamp:6", "limit": 200})
+        url = "https://web.archive.org/cdx/search/cdx?" + query
         rows = json.loads(http_get(url, timeout=30))
+        if not isinstance(rows, list) or len(rows) > 201 or (rows and rows[0] != ["timestamp"]):
+            raise ValueError("invalid_archive_response")
+        if any(not isinstance(row, list) or len(row) != 1
+               or not isinstance(row[0], str) or not re.fullmatch(r"[0-9]{14}", row[0]) for row in rows[1:]):
+            raise ValueError("invalid_archive_timestamp")
         ts = [r[0] for r in rows[1:]]
-        if not ts: return {"snapshots": 0, "sample_limit": 200, "sample_limit_reached": False}
-        years = sorted({int(t[:4]) for t in ts})
-        first, last = ts[0], ts[-1]
+        if not ts: return {"snapshots": 0, "sample_limit": 200, "sample_limit_reached": False, "history_score": 0}
+        years = sorted({datetime.strptime(value, "%Y%m%d%H%M%S").year for value in ts})
         gaps = []
         for a, b in zip(years, years[1:]):
             if b - a > 2: gaps.append({"from": a, "to": b})
@@ -123,32 +186,36 @@ def wayback_history(domain: str) -> dict:
                 "years_active": len(years),
                 "year_span": years[-1] - years[0] + 1, "coverage_gaps_over_2yrs": gaps[:5],
                 "history_score": min(100, len(years) * 8)}
-    except Exception as e:
-        return {"error": str(e)[:120]}
+    except (OSError, ValueError, RecursionError, HTTPClientError):
+        return {"error": "archive_unavailable"}
 
 def domain_score(domain: str) -> dict:
-    """Composite aged-domain score: RDAP age + Wayback continuity + liveness. Not backlink data."""
+    """Composite aged-domain score from registration, archive, and public DNS evidence."""
     w = rdap_lookup(domain)
     if w["registered"] is not True:
         return w
     wb = wayback_history(domain)
     dp = dns_posture(domain)
-    age_y = w.get("age_years") or 0
-    hist = wb.get("history_score", 0) if "error" not in wb else 0
-    score = min(100, int(age_y * 4 + hist * 0.4 + (8 if dp["has_website"] else 0) + (6 if dp["mx"] else 0)))
+    age_y, hist = w.get("age_years"), wb.get("history_score")
+    address, mail = dp["has_public_address"], dp["mx"]
+    score = None
+    if None not in (age_y, hist, address, mail):
+        score = min(100, int(age_y * 4 + hist * 0.4 + 8 * address + 6 * mail))
     exp = w.get("days_until_expiry")
     flags = []
-    if age_y >= 5: flags.append("aged_5y_plus")
+    if age_y is not None and age_y >= 5: flags.append("aged_5y_plus")
     if (exp is not None) and exp < 60: flags.append("expiring_soon")
     if dp["parked_signals"]: flags.append("parked")
-    if not dp["has_website"]: flags.append("no_site_live")
+    if address is False: flags.append("no_public_address")
     if wb.get("coverage_gaps_over_2yrs"): flags.append("history_gap")
     return {"domain": domain, "composite_score": score, "registered": True, "registration_status": "registered",
+            "score_status": "incomplete" if score is None else "complete",
             "components": {"age_years": age_y, "wayback_continuity": hist,
-                            "website_live": dp["has_website"], "mail_setup": dp["mx"]},
+                           "website_live": None, "public_address": address, "mail_setup": mail},
             "flags": flags, "registrar": w.get("registrar"),
             "expires_utc": w.get("expires_utc"), "days_until_expiry": exp,
-            "interpretation": ("strong candidate" if score >= 60 else
+            "interpretation": ("insufficient evidence" if score is None else
+                               "strong candidate" if score >= 60 else
                                "moderate" if score >= 35 else "weak/cleanup needed")}
 
 # ---- DB / keys -------------------------------------------------------------
@@ -179,7 +246,13 @@ def migrate():
         CREATE TABLE IF NOT EXISTS invoices(id INTEGER PRIMARY KEY AUTOINCREMENT, created_utc TEXT,
             source TEXT, external_id TEXT, tier TEXT, email TEXT, payload_json TEXT DEFAULT '{}');
         """)
+        quota_admission.initialize(c)
+        stripe_checkout.initialize(c)
 migrate()
+
+from verified_free_keys import VerifiedFreeKeys
+_verified_keys = VerifiedFreeKeys(DB_PATH, "rl_", legacy_adoption_enabled=True)
+_verified_keys.initialize()
 
 def _h(x): return hashlib.sha256(x.encode()).hexdigest()
 def _month():
@@ -193,7 +266,8 @@ def issue_key(tier, label="", email=""):
     return raw
 
 def lookup_key(raw):
-    return _conn().execute("SELECT key_hash,tier,active FROM api_keys WHERE key_hash=?", (_h(raw),)).fetchone()
+    return _verified_keys.lookup(raw)
+
 
 def usage(kh):
     r = _conn().execute("SELECT calls FROM usage_month WHERE month=? AND key_hash=?", (_month(), kh)).fetchone()
@@ -210,28 +284,22 @@ def record_inv(source, ext, tier, email, payload={}):
 def invoice_seen(ext):
     return _conn().execute("SELECT 1 FROM invoices WHERE external_id=?", (ext,)).fetchone() is not None
 
-async def auth_dep(authorization: str | None = Header(default=None)):
+async def auth_dep(request: Request, authorization: str | None = Header(default=None)):
     if not authorization or not authorization.lower().startswith("bearer "):
-        raise HTTPException(401, detail={"error": "missing_api_key",
-            "free_key": "POST /keys/self-serve with {\"email\":\"...\"}"})
-    row = lookup_key(authorization.split(None, 1)[1].strip())
+        raise HTTPException(401, detail={"error": "missing_api_key", **_KEY_SIGNUP_HELP})
+    row = lookup_key(authorization.partition(" ")[2].strip())
     if row is None: raise HTTPException(401, detail={"error": "invalid_api_key"})
     if not row["active"]: raise HTTPException(403, detail={"error": "key_disabled"})
-    if remaining(row["tier"], row["key_hash"]) <= 0:
+    hold = quota_admission.admit(_conn, row["key_hash"], TIERS[row["tier"]]["monthly_quota"])
+    if hold is None:
         raise HTTPException(429, detail={"error": "quota_exceeded",
             "upgrade": "https://global-transit-authority.org/#pricing"})
+    request.state.quota_hold = hold
     return row
 
 @app.middleware("http")
 async def meter_mw(request, call_next):
-    resp = await call_next(request)
-    kr = getattr(request.state, "rl_key", None)
-    if kr is not None:
-        with _LOCK, _conn() as c:
-            c.execute("INSERT INTO usage_month VALUES(?,?,1) ON CONFLICT(month,key_hash) DO UPDATE SET calls=calls+1",
-                      (_month(), kr["key_hash"]))
-        resp.headers["X-QuotaRemaining"] = str(max(0, remaining(kr["tier"], kr["key_hash"])))
-    return resp
+    return await quota_admission.metered(request, call_next, _conn, "rl_key")
 
 def ok(data, **meta): return {"ok": True, "data": data, "meta": meta or {}}
 import html as _htmlesc
@@ -255,43 +323,50 @@ def _selfserve_ip_guard(request, conn_):
 @app.get("/health")
 def health(): return ok({"status": "up", "service": "RegistryLens", "version": "1.0.0"})
 
-@app.get("/v1/domains/lookup")
-async def ep_lookup(request: Request, d: str, auth: dict = Depends(auth_dep)):
+
+def _rest_domain(value):
     try:
-        domain = domain_name(d)
+        return domain_name(value)
     except ValueError:
         raise HTTPException(400, detail={"error": "invalid_domain"}) from None
-    result = await _read_registration(domain)
+
+
+@app.get("/v1/domains/lookup")
+async def ep_lookup(request: Request, d: str, auth: dict = Depends(auth_dep)):
+    result = await _read_registration(_rest_domain(d))
     request.state.rl_key = auth
     return ok(result, source="RDAP")
 
 @app.get("/v1/domains/history")
 async def ep_history(request: Request, d: str, auth: dict = Depends(auth_dep)):
+    d = _rest_domain(d)
     request.state.rl_key = auth
-    data = await cached(f"wb:{d}", 3600, lambda: asyncio.to_thread(wayback_history, d.strip().lower()))
+    data = await cached(f"wb:{d}", 3600, lambda: asyncio.to_thread(wayback_history, d))
     return ok(data, source="Internet Archive CDX")
 
 @app.get("/v1/domains/posture")
 async def ep_posture(request: Request, d: str, auth: dict = Depends(auth_dep)):
+    d = _rest_domain(d)
     request.state.rl_key = auth
-    data = await cached(f"dns:{d}", 900, lambda: asyncio.to_thread(dns_posture, d.strip().lower()))
+    data = await cached(f"dns:{d}", 900, lambda: asyncio.to_thread(dns_posture, d))
     return ok(data, source="Cloudflare DoH")
 
 @app.get("/v1/domains/score")
 async def ep_score(request: Request, d: str, auth: dict = Depends(auth_dep)):
+    d = _rest_domain(d)
     request.state.rl_key = auth
-    d = d.strip().lower()
-    tier_max = {"free": 2, "scout": 5, "hunter": 15}[auth["tier"]]  # per-request batch cap not used; single domain
     data = await cached(f"score:{d}", 1800, lambda: asyncio.to_thread(domain_score, d))
     return ok(data, source="RegistryLens composite")
 
 @app.post("/v1/domains/score-batch")
 async def ep_score_batch(request: Request, auth: dict = Depends(auth_dep)):
-    """Batch score — hunter tier up to 25 domains per call."""
+    """Batch score up to 3 free or 25 paid domains."""
+    body = await json_object(request, max_bytes=8192)
+    values = body.get("domains")
+    if not isinstance(values, list) or not values:
+        raise HTTPException(400, detail={"error": "need 'domains': [...] (3 free / 25 paid)"})
+    domains = [_rest_domain(value) for value in values[:3 if auth["tier"] == "free" else 25]]
     request.state.rl_key = auth
-    body = await request.json()
-    domains = [x.strip().lower() for x in (body.get("domains") or []) if isinstance(x, str)][: (25 if auth["tier"] != "free" else 3)]
-    if not domains: raise HTTPException(400, detail={"error": "need 'domains': [...] (3 free / 25 paid)"})
     out = []
     for dm in domains:
         r = await cached(f"score:{dm}", 1800, lambda dm=dm: asyncio.to_thread(domain_score, dm))
@@ -334,26 +409,12 @@ async def ep_watch_check(request: Request, response: Response, auth: dict = Depe
             SELECT domain, notify_days FROM owned_expiry_watches
             WHERE owner_key_hash=? ORDER BY domain
         """, (auth["key_hash"],)).fetchall()
-    results = []
-    for r in rows:
-        w = await cached(f"rdap:{r['domain']}", 900, lambda dm=r["domain"]: asyncio.to_thread(rdap_lookup, dm))
-        dle = w.get("days_until_expiry")
-        results.append({"domain": r["domain"], "days_until_expiry": dle,
-                        "due": bool(dle is not None and dle <= r["notify_days"])})
-    return ok({"checked": len(results), "due": [x for x in results if x["due"]], "all": results})
+    results = await renewal_queue.saved_watches(rows, _read_renewal_registration)
+    return ok({"checked": len(results), "due": [x for x in results if x["due"] is True],
+               "unknown": [x for x in results if x["due"] is None], "all": results})
 
-@app.post("/keys/self-serve")
-async def self_serve(request: Request):
-    _selfserve_ip_guard(request, conn() if callable(conn) else conn)
-    try: body = await request.json()
-    except Exception: body = {}
-    email = (body.get("email") or "").strip().lower()
-    if not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", email):
-        raise HTTPException(400, detail={"error": "invalid_email"})
-    key = issue_key(tier="free", label=f"self-serve:{email}", email=email)
-    record_inv(source="comp", ext=f"free:{email}", tier="free", email=email)
-    return {"ok": True, "data": {"api_key": key, "tier": "free", "quota": 30,
-            "docs": "https://global-transit-authority.org/docs"}}
+from verified_signup_routes import signup_router
+app.include_router(signup_router(_verified_keys, "registrylens"))
 
 @app.post("/checkout/{tier}")
 async def checkout(tier: str):
@@ -367,6 +428,7 @@ async def checkout(tier: str):
         "success_url": "https://global-transit-authority.org/thanks?session_id={CHECKOUT_SESSION_ID}",
         "cancel_url": "https://global-transit-authority.org/",
         "client_reference_id": tier,
+        "metadata[oa_product]": "registrylens",
         "line_items[0][quantity]": "1",
         "line_items[0][price_data][currency]": "eur",
         "line_items[0][price_data][unit_amount]": str(amt * 100),
@@ -385,54 +447,22 @@ async def pay_redirect(tier: str):
     j = await checkout(tier)
     return RedirectResponse(j["data"]["checkout_url"], status_code=303)
 
+_CHECKOUT_AMOUNTS = {tier: euros * 100 for tier, euros in TIER_PRICES_EUR.items()}
+
 @app.get("/thanks", response_class=HTMLResponse)
-async def thanks(request: Request, session_id: str = ""):
-    sk = os.environ.get("STRIPE_SECRET_KEY", "")
-    if session_id and sk:
-        import httpx as _hx
-        async with _hx.AsyncClient(timeout=30) as cli:
-            r = await cli.get(f"https://api.stripe.com/v1/checkout/sessions/{session_id}",
-                              headers={"Authorization": f"Bearer {sk}"})
-        if r.status_code == 200:
-            sess = r.json()
-            if sess.get("payment_status") == "paid":
-                email = (sess.get("customer_details") or {}).get("email", "")
-                tier = sess.get("client_reference_id", "scout")
-                key = issue_key(tier=tier, label=f"stripe:{sess['id']}", email=email)
-                record_inv(source="stripe", ext=sess["id"], tier=tier, email=email, payload={"_issued_key": key})
-                return (f"<h2>Welcome to RegistryLens!</h2><p>Tier: <b>{_htmlesc.escape(tier)}</b></p>"
-                        f"<p>Your API key:</p><pre style='font-size:18px'>{_htmlesc.escape(key)}</pre>"
-                        f"<p><a href='/docs'>API docs →</a></p>")
-    return "<h2>Thanks!</h2><p>Key delivery in progress. Issues: support@global-transit-authority.org</p>"
+async def thanks(session_id: str = ""):
+    return await stripe_checkout.thank_you(_conn, "registrylens", _CHECKOUT_AMOUNTS, "rl_",
+        "email", session_id, os.environ.get("STRIPE_SECRET_KEY", ""),
+        '<p>If you already saved your key, keep using it. Contact support@market-insight-global.com for order assistance.</p>')
 
 @app.post("/webhooks/stripe")
 async def stripe_webhook(request: Request):
-    import hashlib, hmac as _hm
-    payload = await request.body()
-    sig = request.headers.get("Stripe-Signature", "")
-    secret = os.environ.get("RL_STRIPE_WEBHOOK_SECRET", "")
-    if secret and sig:
-        parts = dict(p.split("=", 1) for p in sig.split(",") if "=" in p)
-        calc = _hm.new(secret.encode(), f"{parts.get('t','')}.".encode() + payload, hashlib.sha256).hexdigest()
-        if not _hm.compare_digest(calc, parts.get("v1", "")):
-            return JSONResponse(status_code=400, content={"ok": False, "error": "bad_signature"})
-    try: ev = json.loads(payload)
-    except Exception: return JSONResponse(status_code=400, content={"ok": False, "error": "bad_json"})
-    et = ev.get("type", ""); ob = (ev.get("data") or {}).get("object") or {}
-    if et == "checkout.session.completed" and ob.get("payment_status") == "paid":
-        ext = ob.get("id", "")
-        if not invoice_seen(ext):
-            email = (ob.get("customer_details") or {}).get("email", "")
-            tier = ob.get("client_reference_id", "scout")
-            key = issue_key(tier=tier, label=f"stripe:{ext}", email=email)
-            record_inv(source="stripe", ext=ext, tier=tier, email=email, payload={"_issued_key": key})
-            print(f"[billing] RegistryLens PAID {tier} by {email}", flush=True)
-    return {"ok": True, "data": {"received": et}}
+    event = await stripe_checkout.read_event(request, os.environ.get("RL_STRIPE_WEBHOOK_SECRET", ""))
+    return await asyncio.to_thread(stripe_checkout.webhook_reply, event, _conn, "registrylens", _CHECKOUT_AMOUNTS)
 
 @app.get("/admin/stats", include_in_schema=False)
 async def admin_stats(creds: HTTPBasicCredentials | None = Depends(HTTPBasic(auto_error=False))):
-    if creds is None or not (creds.username == ADMIN_USER and creds.password == ADMIN_PASS):
-        raise HTTPException(401, headers={"WWW-Authenticate": "Basic realm=rl-admin"})
+    require_admin(creds, ADMIN_USER, ADMIN_PASS)
     with _conn() as c:
         return ok({"paid": c.execute("SELECT COUNT(*) c FROM invoices WHERE source='stripe'").fetchone()["c"],
                    "keys": c.execute("SELECT COUNT(*) c FROM api_keys WHERE active=1").fetchone()["c"],
@@ -454,16 +484,17 @@ def docs(): return (STATIC / "rl_docs.html").read_text()
 
 # ---- MCP streamable-HTTP transport (/mcp and /v1/mcp) ----
 import sys as _sys
-_sys.path.insert(0, "/home/hermes/apps/_shared")
-from mcp_transport import build_mcp_router, _proxy, format_tool_path
+_sys.path.insert(0, str(_RUNTIME))
+from mcp_transport import build_mcp_router, _proxy, email_signup_help, format_tool_path
+from _shared_mirror import monthly_quota
 
 
 _MCP_PORT = 8806
-_MCP_NAME, _MCP_VER, _MCP_DESC = ('registry-lens', '1.5.0', 'Domain registration, website trust and evidence comparison, EU VAT and IBAN checks, and OFAC SDN name evidence. Registrar renewal queue.')
+_MCP_NAME, _MCP_VER, _MCP_DESC = ('registry-lens', '1.6.3', 'Domain registration, website trust and evidence comparison, EU VAT and IBAN checks, and OFAC SDN name evidence. Registrar renewal queue.')
 
 from _shared_mirror import vat_iban, ofac_sdn, trust_compare
 
-from _shared_mirror import renewal_queue
+from _shared_mirror import renewal_queue, renewal_rdap
 
 _MCP_TOOL_TABLE = [
     {"name": "rl_renewal_queue", "description": renewal_queue.DESCRIPTION, "method": "POST",
@@ -507,9 +538,18 @@ def _mcp_handler(tool, args, caller_key):
 
 _build_tools = [{"name": t["name"], "description": t["description"], "inputSchema": t["schema"],
                  "caller_bound": True, "handler": (lambda arguments, caller_key, t=t: _mcp_handler(t, arguments, caller_key))} for t in _MCP_TOOL_TABLE]
+_build_tools.append({
+    "name": "rl_quota_status", "description": monthly_quota.DESCRIPTION, "inputSchema": monthly_quota.SCHEMA,
+    "caller_bound": True,
+    "handler": lambda arguments, caller_key: monthly_quota.receipt(
+        arguments, caller_key, _verified_keys, TIERS,
+    ),
+})
+_MCP_MANIFEST = json.loads((BASE_DIR / "sdks" / "mcp_manifest.json").read_text())
+_KEY_SIGNUP_HELP = email_signup_help(_MCP_MANIFEST["server"]["auth"]["free_key_signup"])
 app.include_router(build_mcp_router(
     _MCP_NAME, _MCP_VER, _MCP_DESC, _MCP_PORT, _build_tools,
-    manifest=json.loads((BASE_DIR / "sdks" / "mcp_manifest.json").read_text()),
+    manifest=_MCP_MANIFEST, signup_help=_KEY_SIGNUP_HELP,
 ))
 
 
@@ -527,9 +567,9 @@ def _registry_auth():
     return Response(content=_REGISTRY_AUTH + "\n", media_type="text/plain")
 # ---- SEO: sitemap.xml + robots.txt (shared module) ----
 import sys as _sse
-_sse.path.insert(0, "/home/hermes/apps/_shared")
+_sse.path.insert(0, str(_RUNTIME))
 from _shared_mirror.public_utility import Observations, domain_name, mount_public_utilities
-from _shared_mirror.registration_record import rdap_record
+from _shared_mirror.registration_record import rdap_not_found, rdap_record
 from _shared_mirror.registry_tools import REGISTRATION_PAGE, public_registration, registration_observation
 
 _public_observations = Observations(parallel=2)
@@ -538,6 +578,10 @@ _agent_observations = Observations(parallel=3)
 
 async def _read_registration(domain):
     return await registration_observation(domain, rdap_lookup, _agent_observations)
+
+
+async def _read_renewal_registration(domain):
+    return await renewal_rdap.observation(domain, _read_registration, _agent_observations)
 
 
 async def _read_public_registration(domain):
@@ -552,7 +596,7 @@ _public_pages = {
     "/domain-age-checker": {**REGISTRATION_PAGE, "read": _public_registration},
 }
 from _shared_mirror.public_utility import json_object
-from _shared_mirror.trust_checks import TRUST_PAGE, website_evidence
+from _shared_mirror.trust_checks import TRUST_PAGE, public_address, website_evidence
 
 _trust_observations = Observations(capacity=64, parallel=2)
 _trust_agent_observations = Observations(capacity=64, parallel=3)
@@ -580,7 +624,7 @@ _public_pages["/website-trust-checker"] = {**TRUST_PAGE, "read": _read_trust}
 
 _public_paths = mount_public_utilities(
     app, origin="https://global-transit-authority.org", brand="RegistryLens",
-    contact="support@global-transit-authority.org", static=STATIC, pages=_public_pages,
+    contact="support@market-insight-global.com", static=STATIC, pages=_public_pages,
 )
 
 from _shared_mirror.seo import mount_seo_routes as _msr, audit_pages as _audp
@@ -658,6 +702,6 @@ async def domain_renewal_queue(request: Request, auth: dict = Depends(auth_dep))
     except ValueError as error:
         raise HTTPException(400, detail=str(error)) from None
     _renewal_budget.spend(auth["key_hash"])
-    result = await renewal_queue.review(domains, horizon, _read_registration)
+    result = await renewal_queue.review(domains, horizon, _read_renewal_registration)
     request.state.rl_key = auth
     return ok(result)

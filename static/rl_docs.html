@@ -6,20 +6,154 @@ a{color:#0e7a4f}code{background:#dcefe5;padding:2px 5px;border-radius:4px}
 pre{background:#0c2318;color:#9fe8c5;padding:14px;border-radius:8px;font-size:13px;overflow-x:auto}
 input{padding:10px;border:1px solid #9fbfb0;border-radius:6px;width:55%}button{padding:10px 16px;background:#0e7a4f;color:#fff;border:0;border-radius:6px}
 footer{border-top:1px solid #cfe7da;margin-top:44px;padding:16px 0;color:#5a7566;font-size:13px}</style></head><body>
-<header><b>RegistryLens API</b> <a href="/" style="float:right">← home</a></header>
+<header><h1 style="display:inline;font-size:1.2rem;margin:0">RegistryLens API</h1> <a href="/" style="float:right">← home</a></header><main>
 <h2>Get a free key</h2>
-<input id="e" type="email" placeholder="you@example.com"><button onclick="g()">Get key</button>
-<pre id="o" style="display:none"></pre>
-<script>async function g(){const r=await fetch('/keys/self-serve',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:e.value})});const j=await r.json();o.style.display='block';o.textContent=j.ok?('KEY:\n'+j.data.api_key):'err';}</script>
+<style>
+#verified-key-start button,#verified-key-confirm button{background:#16474a;color:#fff;border:0;border-radius:6px;padding:10px 14px;cursor:pointer}
+#verified-key-start input:not([type=checkbox]),#verified-key-confirm input{box-sizing:border-box;width:min(100%,26rem)}
+#verified-key-start input[type=checkbox]{width:auto}
+#verified-key-result{white-space:pre-wrap;overflow-wrap:anywhere}
+</style>
+<section aria-label="Verified free key signup">
+<p>We’ll email you a one-time code to issue or replace a free API key.</p>
+<p>Look for the code from <code>access@verify.market-insight-global.com</code> (Open Agent Utilities). If you already have a working key, you can keep using it until you confirm a replacement.</p>
+<p>The free allowance is per verified email address on this product. Plus-tagged addresses are treated as distinct addresses.</p>
+<form id="verified-key-start">
+  <p><label for="verified-key-email">Email address</label><br>
+    <input id="verified-key-email" type="email" required autocomplete="email" maxlength="254"></p>
+  <details>
+    <summary>Recover an older key</summary>
+    <p>Enter your old key to keep its quota and saved data. If this email has only been used for an older, unverified key, you can start a separate account.</p>
+    <p><label for="verified-key-legacy">Existing API key</label><br>
+      <input id="verified-key-legacy" type="password" maxlength="128" autocomplete="off"></p>
+    <p><label><input id="verified-key-fresh" type="checkbox"> Start a separate account</label></p>
+  </details>
+  <p><button type="submit">Email a code</button></p>
+</form>
+<form id="verified-key-confirm" hidden>
+  <p><label for="verified-key-code">Verification code</label><br>
+    <input id="verified-key-code" type="text" required maxlength="32" autocomplete="one-time-code" spellcheck="false"></p>
+  <p><button type="submit">Verify and get key</button> <button id="verified-key-restart" type="button">Start over</button></p>
+</form>
+<p id="verified-key-message" role="status" aria-live="polite"></p>
+<pre id="verified-key-result" hidden tabindex="0" aria-label="Your new API key"></pre>
+<details>
+  <summary>Request a key from an agent or script</summary>
+  <p>POST a JSON object with <code>email</code> to <code>/keys/self-serve</code>. With the returned
+    <code>data.challenge_id</code> and the code from your mailbox, POST <code>challenge_id</code> and
+    <code>code</code> to <code>/keys/self-serve/confirm</code>. Save <code>data.api_key</code>
+    and use it in the <code>Authorization: Bearer</code> header. Verified recovery replaces the
+    previous verified key and keeps its remaining quota.</p>
+</details>
+</section>
+<script>
+(() => {
+  const start = document.getElementById("verified-key-start");
+  const confirm = document.getElementById("verified-key-confirm");
+  const email = document.getElementById("verified-key-email");
+  const legacy = document.getElementById("verified-key-legacy");
+  const fresh = document.getElementById("verified-key-fresh");
+  const code = document.getElementById("verified-key-code");
+  const message = document.getElementById("verified-key-message");
+  const result = document.getElementById("verified-key-result");
+  let challenge;
+  const errors = {
+    invalid_email: "Enter a valid email address.",
+    verification_rate_limited: "Please wait before requesting another code.",
+    verification_daily_limit: "Today’s verification email limit has been reached. Try again after midnight UTC.",
+    verification_invalid: "The code is invalid, expired or already used.",
+    key_recovery_unavailable: "This account or key could not be recovered.",
+    verified_account_already_exists: "This email already has a verified key. Start over without the separate-account option to replace it.",
+    legacy_recovery_choice_required: "To keep your older key’s quota and data, start over and provide it. You can also choose to start a separate account.",
+    invalid_recovery_choice: "Provide an existing key or choose to start a separate account."
+  };
+  async function post(url, body) {
+    const response = await fetch(url, {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify(body),
+    });
+    const output = await response.json();
+    if (!response.ok) {
+      const wait = output.detail?.retry_after_seconds;
+      if (response.status === 429 && Number.isSafeInteger(wait) && wait > 0) {
+        const minutes = Math.ceil(wait / 60);
+        throw new Error(`Try again in about ${minutes} minute${minutes === 1 ? "" : "s"}.`);
+      }
+      throw new Error(errors[output.detail?.error] || "Verification is temporarily unavailable.");
+    }
+    return output.data;
+  }
+  function reset() {
+    challenge = undefined;
+    code.value = "";
+    result.textContent = "";
+    result.hidden = true;
+    message.textContent = "";
+    confirm.hidden = true;
+    start.hidden = false;
+    email.focus();
+  }
+  document.getElementById("verified-key-restart").addEventListener("click", reset);
+  start.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const button = event.submitter;
+    button.disabled = true;
+    message.textContent = "Requesting a verification code…";
+    result.textContent = "";
+    result.hidden = true;
+    try {
+      const body = {email: email.value.trim()};
+      if (legacy.value) body.legacy_key = legacy.value.trim();
+      if (fresh.checked) body.start_fresh = true;
+      challenge = (await post("/keys/self-serve", body)).challenge_id;
+      legacy.value = "";
+      start.hidden = true;
+      confirm.hidden = false;
+      message.textContent = "Check your inbox and enter the code within 15 minutes.";
+      code.focus();
+    } catch (error) {
+      message.textContent = error.message;
+    } finally {
+      button.disabled = false;
+    }
+  });
+  confirm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const button = event.submitter;
+    button.disabled = true;
+    message.textContent = "Verifying your code…";
+    try {
+      const data = await post("/keys/self-serve/confirm", {challenge_id: challenge, code: code.value.trim()});
+      challenge = undefined;
+      code.value = "";
+      confirm.hidden = true;
+      message.textContent = "Copy your new API key now and save it somewhere secure.";
+      result.textContent = data.api_key;
+      result.hidden = false;
+      result.focus();
+    } catch (error) {
+      message.textContent = error.message;
+    } finally {
+      button.disabled = false;
+    }
+  });
+})();
+</script>
 <h2>Endpoints</h2>
 <p><code>GET /v1/domains/lookup?d=&lt;domain&gt;</code> — RDAP registration record</p>
 <p><code>GET /v1/domains/history?d=</code> — Wayback coverage 1996→now</p>
 <p><code>GET /v1/domains/posture?d=</code> — live DNS + parking detection</p>
-<p><code>GET /v1/domains/score?d=</code> — composite score + flags</p>
+<p><code>GET /v1/domains/score?d=</code> — composite score and flags. A score stays null when registration age, archive history or required DNS evidence is unavailable. <code>public_address</code> describes DNS and the website reachability check is separate.</p>
 <p><code>POST /v1/domains/score-batch</code> — body <code>{"domains":["a.com","b.com"]}</code>, ranked best-first</p>
-<p>Save a domain with <code>POST /v1/watches</code> and <code>{"domain":"example.com"}</code>. The optional <code>notify_days</code> field defaults to 30. Call <code>GET /v1/watches/check</code> with the same RegistryLens key to check its saved domains. Re-add any watches created before key-scoped storage.</p>
+<p>Save a domain with <code>POST /v1/watches</code> and <code>{"domain":"example.com"}</code>. The optional <code>notify_days</code> field defaults to 30. Call <code>GET /v1/watches/check</code> with the same RegistryLens key to check its saved domains. The result uses explicit registrar dates for due decisions and lists inconclusive checks under <code>unknown</code>. Re-add any watches created before key-scoped storage.</p>
 <p>Run checks from your client. The watch endpoints do not send email.</p>
 <h2>Auth</h2><pre>Authorization: Bearer rl_YOUR_KEY</pre>
+<section id="renewal-queue" tabindex="-1"><h2>Domain renewal queue</h2>
+<p>Call <code>rl_renewal_queue</code> over MCP or <code>POST /v1/domains/renewal-queue</code> with your RegistryLens key. Send up to six domains and a horizon from 1 to 365 days. The default horizon is 30 days.</p>
+<p>Cloudflare may publish a registration expiration without a registrar renewal deadline. Use <code>registration_expiry_triage</code> to prioritize a registrar check when only registration dates are available. The response identifies the source and shows any disagreement between the dates.</p>
+<p>The queue shows registrar and registry expiry separately. For .com and .net domains with a verified Namecheap or Cloudflare referral, it checks the registrar record directly. When only a registry date falls within the horizon, the result gives a review hint and leaves the registrar date unresolved.</p>
+</section>
 <section id="vat-iban" tabindex="-1"><h2>VAT and IBAN evidence</h2>
 <p>Call <code>rl_vat_iban_check</code> or <code>POST /v1/entities/vat-iban</code> with your RegistryLens key. Supply <code>vat</code> with an EU or XI prefix, <code>iban</code>, or both. VIES returns valid, invalid or unavailable VAT evidence. IBAN format and checksum are checked locally against the Swift registry. The result leaves account ownership unverified.</p></section>
 <section id="ofac-sdn" tabindex="-1"><h2>OFAC SDN name evidence</h2>
@@ -29,8 +163,14 @@ footer{border-top:1px solid #cfe7da;margin-top:44px;padding:16px 0;color:#5a7566
 <p>The comparison reports changes in RDAP registration evidence, public DNS address counts, Wayback sample metadata and sampled HTTPS certificate evidence. A finding with missing optional values can still report comparable changes.</p>
 <p>Unavailable or stale observations and capped Wayback samples leave that check uncertain. The tool compares the supplied evidence locally. A DNS count can stay the same even when the addresses change.</p>
 </section>
-<footer>RegistryLens · Open Agents · support@global-transit-authority.org</footer>
+
 <!-- public-tools-start -->
 <section><h2>Public tools</h2><ul><li><a href="/domain-age-checker">Domain age &amp; expiry</a></li><li><a href="/website-trust-checker">Website trust checker</a></li></ul><p>Call <code>rl_lookup</code> for current registration and expiry dates. Call <code>rl_website_trust</code> with <code>{"domain":"example.com"}</code> for technical trust evidence. REST: <code>POST /v1/trust</code> accepts the same JSON with your API key. Each finding includes a source, status, timestamp and supporting values. <a href="#trust-compare">Compare two reports</a> after a recheck.</p></section>
 <!-- public-tools-end -->
+<section id="client-key-setup"><h2>Set up an agent key</h2>
+<p>Official MCP Registry record: <a href="https://registry.modelcontextprotocol.io/v0.1/servers/org.global-transit-authority%2Fregistry-lens/versions/latest"><code>org.global-transit-authority/registry-lens</code></a>.</p>
+<p id="monthly-quota">Call <code>rl_quota_status</code> over MCP with <code>{}</code> to read your monthly limit, remaining calls, and next reset at midnight UTC on the first day of the month. The tool uses zero calls and works with an active key even when your balance is zero.</p>
+<p>Request a mailbox code at <code>POST /keys/self-serve</code> and send the challenge ID and code to <code>POST /keys/self-serve/confirm</code>. Save the raw key in your client under <code>REGISTRYLENS_API_KEY</code>. The HTTP request sends <code>Authorization: Bearer &lt;key&gt;</code>.</p>
+<p>The free plan has 30 metered calls per verified email address on this product each calendar month, resetting at midnight UTC. Confirming a replacement for the same verified free account retains its used quota and retires the previous key. Authenticated free and paid keys can save and check owner-scoped expiry watches over REST. Your client runs the checks.</p></section>
+</main><footer>RegistryLens · Open Agents · support@market-insight-global.com</footer>
 </body></html>

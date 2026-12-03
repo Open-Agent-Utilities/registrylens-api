@@ -299,6 +299,15 @@
           }
         }
       }
+    },
+    {
+      "name": "rl_quota_status",
+      "description": "Read this key's monthly limit, remaining calls, and next UTC reset. Free to call even at zero balance.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
     }
   ],
   "tiers": {
