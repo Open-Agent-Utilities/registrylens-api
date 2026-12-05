@@ -1,11 +1,21 @@
 <!DOCTYPE html><html lang="en"><head>
 <link rel="canonical" href="https://global-transit-authority.org/docs">
-<meta name="description" content="Lookup, history, posture, scoring endpoints documentation"><meta charset="utf-8"><title>RegistryLens API Documentation</title>
+<meta name="description" content="Lookup, history, posture, scoring endpoints documentation"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>RegistryLens API Documentation</title>
 <style>body{font:15px/1.65 -apple-system,sans-serif;color:#101b14;background:#f4faf6;max-width:820px;margin:0 auto;padding:24px}
 a{color:#0e7a4f}code{background:#dcefe5;padding:2px 5px;border-radius:4px}
 pre{background:#0c2318;color:#9fe8c5;padding:14px;border-radius:8px;font-size:13px;overflow-x:auto}
 input{padding:10px;border:1px solid #9fbfb0;border-radius:6px;width:55%}button{padding:10px 16px;background:#0e7a4f;color:#fff;border:0;border-radius:6px}
-footer{border-top:1px solid #cfe7da;margin-top:44px;padding:16px 0;color:#5a7566;font-size:13px}</style></head><body>
+footer{border-top:1px solid #cfe7da;margin-top:44px;padding:16px 0;color:#5a7566;font-size:13px}
+.mcp-setup{max-width:100%;margin:1.75rem 0}
+.mcp-setup h2{margin:0 0 .45rem}
+.mcp-setup details{margin:.5rem 0}
+.mcp-setup details p{margin:.4rem 0}
+.mcp-setup summary{cursor:pointer;font-weight:600;min-height:28px}
+.mcp-setup pre,.mcp-call pre{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}
+.mcp-setup pre code,.mcp-call pre code{padding:0;background:transparent;color:inherit}
+.mcp-url{overflow-wrap:anywhere}
+.mcp-compatible{margin-top:.65rem}
+</style></head><body>
 <header><h1 style="display:inline;font-size:1.2rem;margin:0">RegistryLens API</h1> <a href="/" style="float:right">← home</a></header><main>
 <h2>Get a free key</h2>
 <style>
@@ -14,9 +24,55 @@ footer{border-top:1px solid #cfe7da;margin-top:44px;padding:16px 0;color:#5a7566
 #verified-key-start input[type=checkbox]{width:auto}
 #verified-key-result{white-space:pre-wrap;overflow-wrap:anywhere}
 </style>
-<section aria-label="Verified free key signup">
-<p>We’ll email you a one-time code to issue or replace a free API key.</p>
-<p>Look for the code from <code>access@verify.market-insight-global.com</code> (Open Agent Utilities). If you already have a working key, you can keep using it until you confirm a replacement.</p>
+<section class="mcp-setup" aria-labelledby="connect-agent">
+  <h2 id="connect-agent">Connect your agent</h2>
+  <p>MCP URL <code class="mcp-url">https://global-transit-authority.org/mcp</code></p>
+  <p id='mcp-key-hint'>Replace <code>YOUR_KEY</code> with your free API key.</p>
+  <details>
+    <summary>Claude Code</summary>
+    <p>Run this command in your terminal.</p>
+    <pre tabindex="0" data-key-config><code>claude mcp add --transport http registrylens https://global-transit-authority.org/mcp --header &quot;Authorization: Bearer YOUR_KEY&quot;</code></pre>
+  </details>
+  <details>
+    <summary>Cursor</summary>
+    <p>Add this server to your Cursor <code>mcp.json</code>.</p>
+    <pre tabindex="0" data-key-config><code>{
+  &quot;mcpServers&quot;: {
+    &quot;registrylens&quot;: {
+      &quot;url&quot;: &quot;https://global-transit-authority.org/mcp&quot;,
+      &quot;headers&quot;: {
+        &quot;Authorization&quot;: &quot;Bearer YOUR_KEY&quot;
+      }
+    }
+  }
+}</code></pre>
+  </details>
+  <details>
+    <summary>Claude Desktop</summary>
+    <p>With Node.js installed, add this server to <code>claude_desktop_config.json</code> and restart Claude Desktop.</p>
+    <pre tabindex="0" data-key-config><code>{
+  &quot;mcpServers&quot;: {
+    &quot;registrylens&quot;: {
+      &quot;command&quot;: &quot;npx&quot;,
+      &quot;args&quot;: [
+        &quot;-y&quot;,
+        &quot;mcp-remote&quot;,
+        &quot;https://global-transit-authority.org/mcp&quot;,
+        &quot;--header&quot;,
+        &quot;Authorization:${AUTH_HEADER}&quot;
+      ],
+      &quot;env&quot;: {
+        &quot;AUTH_HEADER&quot;: &quot;Bearer YOUR_KEY&quot;
+      }
+    }
+  }
+}</code></pre>
+  </details>
+  <p><strong>Start here</strong> with <code>rl_lookup</code>.</p><p><code>rl_score</code> makes live lookups and can take around three seconds.</p>
+</section>
+<section id="get-access" aria-label="Verified free key signup">
+<p>We’ll email you an eight-character code to issue or replace a free API key.</p>
+<p>Look for the code from <code>access@verify.market-insight-global.com</code> (RegistryLens). If you already have a working key, you can keep using it until you confirm a replacement.</p>
 <p>The free allowance is per verified email address on this product. Plus-tagged addresses are treated as distinct addresses.</p>
 <form id="verified-key-start">
   <p><label for="verified-key-email">Email address</label><br>
@@ -37,6 +93,14 @@ footer{border-top:1px solid #cfe7da;margin-top:44px;padding:16px 0;color:#5a7566
 </form>
 <p id="verified-key-message" role="status" aria-live="polite"></p>
 <pre id="verified-key-result" hidden tabindex="0" aria-label="Your new API key"></pre>
+<section id="mcp-first-call" class="mcp-call" hidden aria-labelledby="mcp-first-call-title">
+  <h2 id="mcp-first-call-title">Make your first call</h2>
+  <p>Run <code>rl_lookup</code> from your MCP client, or try it in your terminal.</p>
+  <pre tabindex="0" data-key-config><code>curl https://global-transit-authority.org/mcp \
+  -H &quot;Authorization: Bearer YOUR_KEY&quot; \
+  -H &quot;Content-Type: application/json&quot; \
+  --data &#x27;{&quot;jsonrpc&quot;:&quot;2.0&quot;,&quot;id&quot;:1,&quot;method&quot;:&quot;tools/call&quot;,&quot;params&quot;:{&quot;name&quot;:&quot;rl_lookup&quot;,&quot;arguments&quot;:{&quot;domain&quot;:&quot;example.com&quot;}}}&#x27;</code></pre>
+</section>
 <details>
   <summary>Request a key from an agent or script</summary>
   <p>POST a JSON object with <code>email</code> to <code>/keys/self-serve</code>. With the returned
@@ -56,12 +120,29 @@ footer{border-top:1px solid #cfe7da;margin-top:44px;padding:16px 0;color:#5a7566
   const code = document.getElementById("verified-key-code");
   const message = document.getElementById("verified-key-message");
   const result = document.getElementById("verified-key-result");
+  const setup = document.querySelector(".mcp-setup");
+  const hint = document.getElementById("mcp-key-hint");
+  const hintText = hint.textContent;
+  const firstCall = document.getElementById("mcp-first-call");
+  const restart = document.getElementById("verified-key-restart");
+  const snippets = Array.from(document.querySelectorAll("[data-key-config] code"),
+    (node) => [node, node.textContent]);
   let challenge;
+
+  function showSetup(key) {
+    for (const [node, template] of snippets) {
+      node.textContent = template.replace("YOUR_KEY", key || "YOUR_KEY");
+    }
+    hint.textContent = key ? "Your key is filled in below. Keep this configuration private." : hintText;
+    firstCall.hidden = !key;
+    if (key) firstCall.before(setup);
+    else document.getElementById("get-access").before(setup);
+  }
   const errors = {
     invalid_email: "Enter a valid email address.",
     verification_rate_limited: "Please wait before requesting another code.",
     verification_daily_limit: "Today’s verification email limit has been reached. Try again after midnight UTC.",
-    verification_invalid: "The code is invalid, expired or already used.",
+    verification_invalid: "The code is incorrect, expired or already used. Check it or select Start over to request a new one.",
     key_recovery_unavailable: "This account or key could not be recovered.",
     verified_account_already_exists: "This email already has a verified key. Start over without the separate-account option to replace it.",
     legacy_recovery_choice_required: "To keep your older key’s quota and data, start over and provide it. You can also choose to start a separate account.",
@@ -89,12 +170,13 @@ footer{border-top:1px solid #cfe7da;margin-top:44px;padding:16px 0;color:#5a7566
     code.value = "";
     result.textContent = "";
     result.hidden = true;
+    showSetup();
     message.textContent = "";
     confirm.hidden = true;
     start.hidden = false;
     email.focus();
   }
-  document.getElementById("verified-key-restart").addEventListener("click", reset);
+  restart.addEventListener("click", reset);
   start.addEventListener("submit", async (event) => {
     event.preventDefault();
     const button = event.submitter;
@@ -102,6 +184,7 @@ footer{border-top:1px solid #cfe7da;margin-top:44px;padding:16px 0;color:#5a7566
     message.textContent = "Requesting a verification code…";
     result.textContent = "";
     result.hidden = true;
+    showSetup();
     try {
       const body = {email: email.value.trim()};
       if (legacy.value) body.legacy_key = legacy.value.trim();
@@ -122,6 +205,7 @@ footer{border-top:1px solid #cfe7da;margin-top:44px;padding:16px 0;color:#5a7566
     event.preventDefault();
     const button = event.submitter;
     button.disabled = true;
+    restart.disabled = true;
     message.textContent = "Verifying your code…";
     try {
       const data = await post("/keys/self-serve/confirm", {challenge_id: challenge, code: code.value.trim()});
@@ -131,11 +215,13 @@ footer{border-top:1px solid #cfe7da;margin-top:44px;padding:16px 0;color:#5a7566
       message.textContent = "Copy your new API key now and save it somewhere secure.";
       result.textContent = data.api_key;
       result.hidden = false;
+      showSetup(data.api_key);
       result.focus();
     } catch (error) {
       message.textContent = error.message;
     } finally {
       button.disabled = false;
+      restart.disabled = false;
     }
   });
 })();
@@ -168,7 +254,7 @@ footer{border-top:1px solid #cfe7da;margin-top:44px;padding:16px 0;color:#5a7566
 <section><h2>Public tools</h2><ul><li><a href="/domain-age-checker">Domain age &amp; expiry</a></li><li><a href="/website-trust-checker">Website trust checker</a></li></ul><p>Call <code>rl_lookup</code> for current registration and expiry dates. Call <code>rl_website_trust</code> with <code>{"domain":"example.com"}</code> for technical trust evidence. REST: <code>POST /v1/trust</code> accepts the same JSON with your API key. Each finding includes a source, status, timestamp and supporting values. <a href="#trust-compare">Compare two reports</a> after a recheck.</p></section>
 <!-- public-tools-end -->
 <section id="client-key-setup"><h2>Set up an agent key</h2>
-<p>Official MCP Registry record: <a href="https://registry.modelcontextprotocol.io/v0.1/servers/org.global-transit-authority%2Fregistry-lens/versions/latest"><code>org.global-transit-authority/registry-lens</code></a>.</p>
+<p>Official MCP Registry record: <a href="https://registry.modelcontextprotocol.io/v0.1/servers/org.global-transit-authority%2Fregistry-lens/versions/latest"><code>org.global-transit-authority/registry-lens</code></a>. <a href="https://glama.ai/mcp/connectors/org.global-transit-authority/registry-lens">Glama listing</a> · <a href="https://serverdex.io/server/org-global-transit-authority-registry-lens?utm_source=badge">Listed on Serverdex</a>.</p>
 <p id="monthly-quota">Call <code>rl_quota_status</code> over MCP with <code>{}</code> to read your monthly limit, remaining calls, and next reset at midnight UTC on the first day of the month. The tool uses zero calls and works with an active key even when your balance is zero.</p>
 <p>Request a mailbox code at <code>POST /keys/self-serve</code> and send the challenge ID and code to <code>POST /keys/self-serve/confirm</code>. Save the raw key in your client under <code>REGISTRYLENS_API_KEY</code>. The HTTP request sends <code>Authorization: Bearer &lt;key&gt;</code>.</p>
 <p>The free plan has 30 metered calls per verified email address on this product each calendar month, resetting at midnight UTC. Confirming a replacement for the same verified free account retains its used quota and retires the previous key. Authenticated free and paid keys can save and check owner-scoped expiry watches over REST. Your client runs the checks.</p></section>

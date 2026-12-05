@@ -7,11 +7,26 @@
     "auth": {
       "type": "bearer",
       "key_env": "REGISTRYLENS_API_KEY",
-      "free_key_signup": "https://global-transit-authority.org/docs"
+      "free_key_signup": "https://global-transit-authority.org/docs#get-access"
     },
     "url": "https://global-transit-authority.org/mcp"
   },
   "tools": [
+    {
+      "name": "rl_lookup",
+      "description": "RDAP: registrar, dates, age, nameservers",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "domain": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "domain"
+        ]
+      }
+    },
     {
       "name": "rl_renewal_queue",
       "description": "Review up to six domain renewals using separate registrar and registry RDAP expiration evidence.",
@@ -42,21 +57,6 @@
       }
     },
     {
-      "name": "rl_lookup",
-      "description": "RDAP: registrar, dates, age, nameservers",
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "domain": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "domain"
-        ]
-      }
-    },
-    {
       "name": "rl_history",
       "description": "Wayback continuity summary",
       "inputSchema": {
@@ -73,7 +73,7 @@
     },
     {
       "name": "rl_score",
-      "description": "Composite aged-domain score 0-100",
+      "description": "Composite aged-domain score 0-100. Live lookups can take around 3 seconds.",
       "inputSchema": {
         "type": "object",
         "properties": {

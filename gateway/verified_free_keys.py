@@ -2,6 +2,7 @@
 from contextlib import closing, contextmanager
 from datetime import datetime, timezone
 import hashlib
+import json
 from hmac import compare_digest
 import re
 import secrets
@@ -82,7 +83,17 @@ class VerifiedFreeKeys:
                 utc_day INTEGER PRIMARY KEY, attempts INTEGER NOT NULL
             )""")
 
-    def start(self, email, trusted_scope, send, *, legacy_key=None, start_fresh=False):
+            columns = {row["name"] for row in db.execute("PRAGMA table_info(free_key_challenges)")}
+            if "signup_attribution" not in columns:
+                db.execute("ALTER TABLE free_key_challenges ADD COLUMN signup_attribution TEXT")
+            db.execute("""CREATE TABLE IF NOT EXISTS oa_signup_attribution (
+                principal TEXT PRIMARY KEY, source TEXT NOT NULL
+            )""")
+            db.execute("""CREATE TABLE IF NOT EXISTS oa_welcome_mail_days (
+                utc_day INTEGER PRIMARY KEY, attempts INTEGER NOT NULL
+            )""")
+
+    def start(self, email, trusted_scope, send, *, legacy_key=None, start_fresh=False, attribution=None):
         """Reserve a bounded email challenge, then send through the supplied mail transport."""
         email = self._email(email)
         if not isinstance(trusted_scope, str) or not re.fullmatch(r"[!-~]{1,128}", trusted_scope):
@@ -95,7 +106,7 @@ class VerifiedFreeKeys:
         old_hash = self._digest(legacy_key) if legacy_key else None
         scope_hash = self._digest(trusted_scope)
         challenge_id = secrets.token_urlsafe(18)
-        code = secrets.token_urlsafe(24)
+        code = secrets.token_urlsafe(6)
         with self._transaction() as db:
             now = int(self.clock())
             db.execute("DELETE FROM free_key_challenges WHERE requested_at <= ?", (now - 86400,))
@@ -109,10 +120,12 @@ class VerifiedFreeKeys:
                 "SELECT credential_hash FROM verified_free_accounts WHERE email=?", (email,),
             ).fetchone()
             db.execute("""INSERT INTO free_key_challenges
-                (id,email,scope_hash,proof_hash,legacy_hash,expected_credential,start_fresh,requested_at,expires_at)
-                VALUES (?,?,?,?,?,?,?,?,?)""",
+                (id,email,scope_hash,proof_hash,legacy_hash,expected_credential,start_fresh,requested_at,
+                 expires_at,signup_attribution)
+                VALUES (?,?,?,?,?,?,?,?,?,?)""",
                 (challenge_id, email, scope_hash, self._digest(code), old_hash,
-                 existing["credential_hash"] if existing else None, start_fresh, now, now + self.TTL))
+                 existing["credential_hash"] if existing else None, start_fresh, now, now + self.TTL,
+                 json.dumps(attribution) if attribution else None))
         try:
             send(email, code)
         except Exception:
@@ -170,10 +183,10 @@ class VerifiedFreeKeys:
             (challenge_id, now, VerifiedFreeKeys.MAX_ATTEMPTS, expected_email, expected_email),
         ).fetchone()
 
-    def complete(self, challenge_id, code, *, expected_email=None):
+    def complete(self, challenge_id, code, *, expected_email=None, on_new_key=None):
         """Consume one delivered verification challenge and issue or rotate a free credential."""
         if (not isinstance(challenge_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{24}", challenge_id)
-                or not isinstance(code, str) or not re.fullmatch(r"[A-Za-z0-9_-]{32}", code)):
+                or not isinstance(code, str) or not re.fullmatch(r"(?:[A-Za-z0-9_-]{8}|[A-Za-z0-9_-]{32})", code)):
             raise VerificationError("verification_invalid")
         with closing(sqlite3.connect(self.path, timeout=8)) as db:
             if not self._pending(db, challenge_id, expected_email, int(self.clock())):
@@ -184,9 +197,15 @@ class VerifiedFreeKeys:
             if not pending:
                 raise VerificationError("verification_invalid")
             if compare_digest(pending["proof_hash"], self._digest(code)):
-                return self._issue(db, pending, now)
-            db.execute("UPDATE free_key_challenges SET attempts=attempts+1 WHERE id=?", (challenge_id,))
-        raise VerificationError("verification_invalid")
+                key, new_recipient = self._issue(db, pending, now)
+            else:
+                db.execute("UPDATE free_key_challenges SET attempts=attempts+1 WHERE id=?", (challenge_id,))
+                key = None
+        if key is None:
+            raise VerificationError("verification_invalid")
+        if new_recipient is not None and on_new_key is not None:
+            on_new_key(new_recipient, key)
+        return key
 
     def _issue(self, db, pending, now):
         email = pending["email"]
@@ -214,9 +233,13 @@ class VerifiedFreeKeys:
         else:
             principal = self._new_or_claimed_principal(db, pending, now, key[:8])
             db.execute("INSERT INTO verified_free_accounts VALUES (?,?,?)", (email, principal, credential))
+        new_recipient = email if account is None and not pending["legacy_hash"] else None
+        if new_recipient is not None and pending["signup_attribution"]:
+            db.execute("INSERT INTO oa_signup_attribution VALUES (?, ?)",
+                       (principal, pending["signup_attribution"]))
         db.execute("UPDATE api_keys SET prefix=? WHERE key_hash=?", (key[:8], principal))
         db.execute("UPDATE free_key_challenges SET consumed=1 WHERE id=?", (pending["id"],))
-        return key
+        return key, new_recipient
 
     def _new_or_claimed_principal(self, db, pending, now, prefix):
         email, legacy = pending["email"], pending["legacy_hash"]

@@ -27,6 +27,16 @@ ul.feat{list-style:none;font-size:14px;margin-top:10px}
 ul.feat li{padding:3px 0;border-top:1px dashed var(--line)}
 .btn{display:inline-block;padding:8px 14px;border-radius:6px;text-decoration:none;font-size:14px;font-weight:600;background:#dcefe5;color:#0e5138}
 footer{border-top:1px solid var(--line);margin-top:52px;padding:18px 0;color:#5a7566;font-size:13px}
+
+.mcp-setup{max-width:100%;margin:1.75rem 0}
+.mcp-setup h2{margin:0 0 .45rem}
+.mcp-setup details{margin:.5rem 0}
+.mcp-setup details p{margin:.4rem 0}
+.mcp-setup summary{cursor:pointer;font-weight:600;min-height:28px}
+.mcp-setup pre,.mcp-call pre{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}
+.mcp-setup pre code,.mcp-call pre code{padding:0;background:transparent;color:inherit}
+.mcp-url{overflow-wrap:anywhere}
+.mcp-compatible{margin-top:.65rem}
 </style></head><body>
 <header><div class="wrap" style="display:flex;justify-content:space-between;align-items:center;padding:0">
 <div class="logo">🔎 RegistryLens</div>
@@ -35,7 +45,56 @@ footer{border-top:1px solid var(--line);margin-top:52px;padding:18px 0;color:#5a
 <main class="wrap">
 <h1>Know a domain's full story before you buy it.</h1>
 <p class="sub">Registration data (RDAP), decades of Wayback Machine history, live DNS posture and a composite aged-domain score — one API call each. Built for domain investors, expired-domain hunters and SEO teams.</p>
-<p><a class="cta" href="/docs">Get a free API key</a></p>
+<p><a class="cta" href="/docs#get-access">Get a free API key</a></p>
+<p class="mcp-compatible">Works with Claude, Cursor and other MCP clients.</p>
+
+<section class="mcp-setup" aria-labelledby="connect-agent">
+  <h2 id="connect-agent">Connect your agent</h2>
+  <p>MCP URL <code class="mcp-url">https://global-transit-authority.org/mcp</code></p>
+  <p>Replace <code>YOUR_KEY</code> with your free API key.</p>
+  <details>
+    <summary>Claude Code</summary>
+    <p>Run this command in your terminal.</p>
+    <pre tabindex="0"><code>claude mcp add --transport http registrylens https://global-transit-authority.org/mcp --header &quot;Authorization: Bearer YOUR_KEY&quot;</code></pre>
+  </details>
+  <details>
+    <summary>Cursor</summary>
+    <p>Add this server to your Cursor <code>mcp.json</code>.</p>
+    <pre tabindex="0"><code>{
+  &quot;mcpServers&quot;: {
+    &quot;registrylens&quot;: {
+      &quot;url&quot;: &quot;https://global-transit-authority.org/mcp&quot;,
+      &quot;headers&quot;: {
+        &quot;Authorization&quot;: &quot;Bearer YOUR_KEY&quot;
+      }
+    }
+  }
+}</code></pre>
+  </details>
+  <details>
+    <summary>Claude Desktop</summary>
+    <p>With Node.js installed, add this server to <code>claude_desktop_config.json</code> and restart Claude Desktop.</p>
+    <pre tabindex="0"><code>{
+  &quot;mcpServers&quot;: {
+    &quot;registrylens&quot;: {
+      &quot;command&quot;: &quot;npx&quot;,
+      &quot;args&quot;: [
+        &quot;-y&quot;,
+        &quot;mcp-remote&quot;,
+        &quot;https://global-transit-authority.org/mcp&quot;,
+        &quot;--header&quot;,
+        &quot;Authorization:${AUTH_HEADER}&quot;
+      ],
+      &quot;env&quot;: {
+        &quot;AUTH_HEADER&quot;: &quot;Bearer YOUR_KEY&quot;
+      }
+    }
+  }
+}</code></pre>
+  </details>
+  
+</section>
+
 <h2>One call per signal</h2>
 <table>
 <tr><th>Endpoint</th><th>Answers</th></tr>
@@ -65,7 +124,9 @@ footer{border-top:1px solid var(--line);margin-top:52px;padding:18px 0;color:#5a
 <ul class="feat"><li>3,000 calls/month</li><li>Score 25/batch</li><li>Priority cache</li></ul>
 <a class="btn" href="#" onclick="buy('hunter');return false">Choose Hunter</a></div>
 </div>
-<footer>RegistryLens · operated by Open Agents · support@market-insight-global.com<br>Data from public RDAP registries and the Internet Archive. © 2026 Open Agents <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a></footer>
+<footer>RegistryLens · operated by Open Agents · support@market-insight-global.com<br>Data from public RDAP registries and the Internet Archive. © 2026 Open Agents <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a><br>
+<a href="https://serverdex.io/server/org-global-transit-authority-registry-lens?utm_source=badge"><img src="https://serverdex.io/brand/badge.svg" alt="RegistryLens listed on Serverdex" width="123" height="40" loading="lazy"></a>
+</footer>
 </main>
 <script>async function buy(t){const el=event.target;el.textContent='…';
 const r=await fetch(`/checkout/${t}`,{method:'POST'});const j=await r.json();

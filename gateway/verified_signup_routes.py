@@ -1,20 +1,23 @@
 """Public mailbox-proof signup using the shared Cloudflare sender."""
 import asyncio
-from email.message import EmailMessage
+import logging
 import json
 import os
 from pathlib import Path
-import smtplib
 import sqlite3
-import ssl
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
 from fastapi.responses import JSONResponse
 
 from verified_free_keys import VerificationError, VerifiedFreeKeys
 
 
-SENDER = "access@verify.market-insight-global.com"
+from signup_activation import (
+    PRODUCTS as ACTIVATION, SENDER, UTM_FIELDS, attribution, email_copy, reserve_welcome_slot, send_message,
+)
+
+
+LOG = logging.getLogger(__name__)
 NO_STORE = {"Cache-Control": "no-store"}
 MAX_BODY_BYTES = 2048
 
@@ -51,20 +54,9 @@ def _mail_token():
 
 
 def _send_code(token, product, recipient, code):
-    message = EmailMessage()
-    message["From"] = f"Open Agent Utilities <{SENDER}>"
-    message["To"] = recipient
-    message["Subject"] = f"{product} verification code"
-    message.set_content(
-        f"Your {product} verification code is:\n\n{code}\n\n"
-        "It expires in 15 minutes. If you did not request it, you can ignore this email."
-    )
-    with smtplib.SMTP_SSL(
-        "smtp.mx.cloudflare.net", 465, timeout=8, context=ssl.create_default_context(),
-    ) as smtp:
-        smtp.login("api_token", token)
-        if smtp.send_message(message):
-            raise OSError("Mail recipient refused")
+    send_message(token, product, recipient, f"{product} verification code",
+                 f"Your {product} verification code is:\n\n{code}\n\n"
+                 "It expires in 15 minutes. If you did not request it, you can ignore this email.")
 
 
 async def _body(request, allowed):
@@ -95,7 +87,11 @@ def _verification_error(error):
         "legacy_recovery_choice_required": 409,
         "verified_account_already_exists": 409,
     }.get(code, 400)
-    return _error(status, code, retry_after=error.retry_after)
+    message = None
+    if code == "verification_invalid":
+        message = ("The code is incorrect, expired or already used. Check the code, or request a new one "
+                   "with POST /keys/self-serve or the free-key form.")
+    return _error(status, code, message, retry_after=error.retry_after)
 
 
 def signup_router(store: VerifiedFreeKeys, product: str):
@@ -107,6 +103,16 @@ def signup_router(store: VerifiedFreeKeys, product: str):
     router = APIRouter()
     token = _mail_token()
 
+    def send_welcome(recipient, key):
+        try:
+            if not reserve_welcome_slot(issuer.path, ACTIVATION[product][4], issuer.clock()):
+                LOG.warning("Welcome mail budget reached for %s", product)
+                return
+            send_message(token, name, recipient, *email_copy(product, key))
+        except Exception:
+            # SMTP responses can contain recipient information. Log only the product.
+            LOG.warning("Welcome mail attempt failed for %s", product)
+
     def ensure_available():
         if token is None:
             raise _error(503, "verified_signup_unavailable",
@@ -115,12 +121,14 @@ def signup_router(store: VerifiedFreeKeys, product: str):
     @router.post("/keys/self-serve", include_in_schema=False)
     async def start(request: Request):
         ensure_available()
-        body = await _body(request, {"email", "legacy_key", "start_fresh"})
+        body = await _body(request, {"email", "legacy_key", "start_fresh", *UTM_FIELDS})
+        source = attribution(product, body, request.query_params, request.headers.get("referer"))
         try:
             challenge = await asyncio.to_thread(
                 issuer.start, body.get("email"), "public-signup",
                 lambda recipient, code: _send_code(token, name, recipient, code),
                 legacy_key=body.get("legacy_key"), start_fresh=body.get("start_fresh", False),
+                attribution=source,
             )
         except VerificationError as error:
             raise _verification_error(error) from None
@@ -132,15 +140,18 @@ def signup_router(store: VerifiedFreeKeys, product: str):
         )
 
     @router.post("/keys/self-serve/confirm", include_in_schema=False)
-    async def confirm(request: Request):
+    async def confirm(request: Request, background: BackgroundTasks):
         ensure_available()
         body = await _body(request, {"challenge_id", "code"})
         try:
-            key = await asyncio.to_thread(issuer.complete, body.get("challenge_id"), body.get("code"))
+            key = await asyncio.to_thread(
+                issuer.complete, body.get("challenge_id"), body.get("code"),
+                on_new_key=lambda recipient, key: background.add_task(send_welcome, recipient, key),
+            )
         except VerificationError as error:
             raise _verification_error(error) from None
         except sqlite3.OperationalError:
             raise _error(503, "verification_temporarily_unavailable") from None
-        return JSONResponse({"ok": True, "data": {"api_key": key, "tier": "free"}}, headers=NO_STORE)
+        return JSONResponse({"ok": True, "data": {"api_key": key, "tier": "free"}}, headers=NO_STORE, background=background)
 
     return router

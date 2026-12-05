@@ -39,6 +39,7 @@ _sb.path.insert(0, str(_RUNTIME))
 from branding import mount_brand_routes
 import quota_admission, stripe_checkout
 from gateway_guard import require_admin
+from portfolio_stats import PortfolioStats
 mount_brand_routes(app, 'registrylens')
 
 TIERS = {"free": {"monthly_quota": 30}, "scout": {"monthly_quota": 500}, "hunter": {"monthly_quota": 3000}}
@@ -460,7 +461,7 @@ async def stripe_webhook(request: Request):
     event = await stripe_checkout.read_event(request, os.environ.get("RL_STRIPE_WEBHOOK_SECRET", ""))
     return await asyncio.to_thread(stripe_checkout.webhook_reply, event, _conn, "registrylens", _CHECKOUT_AMOUNTS)
 
-@app.get("/admin/stats", include_in_schema=False)
+@app.get("/admin/operational-stats", include_in_schema=False)
 async def admin_stats(creds: HTTPBasicCredentials | None = Depends(HTTPBasic(auto_error=False))):
     require_admin(creds, ADMIN_USER, ADMIN_PASS)
     with _conn() as c:
@@ -485,25 +486,26 @@ def docs(): return (STATIC / "rl_docs.html").read_text()
 # ---- MCP streamable-HTTP transport (/mcp and /v1/mcp) ----
 import sys as _sys
 _sys.path.insert(0, str(_RUNTIME))
-from mcp_transport import build_mcp_router, _proxy, email_signup_help, format_tool_path
+from mcp_transport import _proxy, email_signup_help, format_tool_path
+from portfolio_mcp_transport import build_mcp_router
 from _shared_mirror import monthly_quota
 
 
 _MCP_PORT = 8806
-_MCP_NAME, _MCP_VER, _MCP_DESC = ('registry-lens', '1.6.3', 'Domain registration, website trust and evidence comparison, EU VAT and IBAN checks, and OFAC SDN name evidence. Registrar renewal queue.')
+_MCP_NAME, _MCP_VER, _MCP_DESC = ('registry-lens', '1.6.5', 'Domain registration, website trust and evidence comparison, EU VAT and IBAN checks, and OFAC SDN name evidence. Registrar renewal queue.')
 
 from _shared_mirror import vat_iban, ofac_sdn, trust_compare
 
 from _shared_mirror import renewal_queue, renewal_rdap
 
 _MCP_TOOL_TABLE = [
-    {"name": "rl_renewal_queue", "description": renewal_queue.DESCRIPTION, "method": "POST",
-     "path": "/v1/domains/renewal-queue", "schema": renewal_queue.SCHEMA, "body": True},
     {"name": 'rl_lookup', "description": 'RDAP: registrar, dates, age, nameservers', "method": 'GET', "path": '/v1/domains/lookup?d={domain}',
      "schema": {'type': 'object', 'properties': {'domain': {'type': 'string'}}, 'required': ['domain']}, "body": None},
+    {"name": "rl_renewal_queue", "description": renewal_queue.DESCRIPTION, "method": "POST",
+     "path": "/v1/domains/renewal-queue", "schema": renewal_queue.SCHEMA, "body": True},
     {"name": 'rl_history', "description": 'Wayback continuity summary', "method": 'GET', "path": '/v1/domains/history?d={domain}',
      "schema": {'type': 'object', 'properties': {'domain': {'type': 'string'}}, 'required': ['domain']}, "body": None},
-    {"name": 'rl_score', "description": 'Composite aged-domain score 0-100', "method": 'GET', "path": '/v1/domains/score?d={domain}',
+    {"name": 'rl_score', "description": 'Composite aged-domain score 0-100. Live lookups can take around 3 seconds.', "method": 'GET', "path": '/v1/domains/score?d={domain}',
      "schema": {'type': 'object', 'properties': {'domain': {'type': 'string'}}, 'required': ['domain']}, "body": None},
     {"name": 'rl_score_batch', "description": 'Rank domains best-first (up to 3 on free plans or 25 on paid plans)', "method": 'POST', "path": '/v1/domains/score-batch',
      "schema": {'type': 'object', 'properties': {'domains': {'type': 'array', 'items': {'type': 'string'}}}, 'required': ['domains']}, "body": {'domains': '{domains}'}},
@@ -547,9 +549,12 @@ _build_tools.append({
 })
 _MCP_MANIFEST = json.loads((BASE_DIR / "sdks" / "mcp_manifest.json").read_text())
 _KEY_SIGNUP_HELP = email_signup_help(_MCP_MANIFEST["server"]["auth"]["free_key_signup"])
+_PORTFOLIO_STATS = PortfolioStats(DB_PATH, "registrylens", lookup_key)
+app.include_router(_PORTFOLIO_STATS.router())
 app.include_router(build_mcp_router(
     _MCP_NAME, _MCP_VER, _MCP_DESC, _MCP_PORT, _build_tools,
     manifest=_MCP_MANIFEST, signup_help=_KEY_SIGNUP_HELP,
+    lookup_key=lookup_key, portfolio_stats=_PORTFOLIO_STATS,
 ))
 
 
