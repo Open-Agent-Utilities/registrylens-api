@@ -469,13 +469,40 @@ async def admin_stats(creds: HTTPBasicCredentials | None = Depends(HTTPBasic(aut
                    "keys": c.execute("SELECT COUNT(*) c FROM api_keys WHERE active=1").fetchone()["c"],
                    "watches": c.execute("SELECT COUNT(*) c FROM owned_expiry_watches").fetchone()["c"]})
 
-@app.get("/bundle", response_class=HTMLResponse, include_in_schema=False)
-def bundle_page(): return (STATIC / "bundle.html").read_text()
+@app.api_route("/bundle", methods=["GET", "HEAD"], response_class=HTMLResponse, include_in_schema=False)
+def bundle_page():
+    return HTMLResponse((STATIC / "bundle.html").read_text(), headers={"X-Robots-Tag": "noindex"})
 
 
 STATIC = BASE_DIR / "static"
 
-@app.get("/", response_class=HTMLResponse, include_in_schema=False)
+_PUBLIC_HOST = "global-transit-authority.org"
+_NON_PAGE_PATH_PREFIXES = {
+    ".well-known", "admin", "api", "checkout", "health", "keys", "mcp",
+    "mcp.json", "openapi.json", "pay", "thanks", "v1", "webhooks",
+}
+
+
+@app.middleware("http")
+async def canonical_public_aliases(request: Request, call_next):
+    host = request.headers.get("host", "").partition(":")[0].lower().rstrip(".")
+    scheme = request.scope["scheme"]
+    path = request.scope["path"]
+    if (
+        request.method in {"GET", "HEAD"}
+        and (host == f"www.{_PUBLIC_HOST}" or (host == _PUBLIC_HOST and scheme == "http"))
+        and path.split("/", 2)[1] not in _NON_PAGE_PATH_PREFIXES
+    ):
+        raw_path = request.scope.get("raw_path")
+        target = f"https://{_PUBLIC_HOST}" + (raw_path.decode("latin-1") if raw_path else path)
+        query = request.scope["query_string"]
+        if query:
+            target += "?" + query.decode("latin-1")
+        return RedirectResponse(target, status_code=308, headers={"Cache-Control": "no-store"})
+    return await call_next(request)
+
+
+@app.api_route("/", methods=["GET", "HEAD"], response_class=HTMLResponse, include_in_schema=False)
 def home(): return (STATIC / "rl_home.html").read_text()
 
 @app.get("/docs", response_class=HTMLResponse)
