@@ -133,10 +133,25 @@ def mount_public_utilities(app, *, origin, brand, contact, static, pages):
         h = escape
         tools = "".join(f'<a href="{h(route)}"{""" aria-current="page" """ if route == path else ""}>{h(item["nav"])}</a>'
                         for route, item in pages.items())
+        page_url = h(origin + path)
+        image_url = h(origin + "/og.png")
+        page_title = f"{h(title)} | {h(brand)}"
         markup = f'''<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{h(title)} | {h(brand)}</title><meta name="description" content="{h(description, quote=True)}">
-<link rel="canonical" href="{h(origin + path, quote=True)}">
+<title>{page_title}</title><meta name="description" content="{h(description, quote=True)}">
+<link rel="canonical" href="{page_url}">
+<meta property="og:image" content="{image_url}">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:site_name" content="{h(brand)}">
+<meta property="og:type" content="website">
+<meta property="og:url" content="{page_url}">
+<meta property="og:title" content="{page_title}">
+<meta property="og:description" content="{h(description)}">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="{page_title}">
+<meta name="twitter:description" content="{h(description)}">
+<meta name="twitter:image" content="{image_url}">
 <link rel="stylesheet" href="{stylesheet_url}">{script_tag if script else ''}
 <script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{{"token": "22c54a82032c4738b618c4e5aa7a111f"}}'></script>
 </head><body><a class="skip" href="#main">Skip to content</a>
