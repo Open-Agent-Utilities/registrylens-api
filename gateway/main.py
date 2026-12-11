@@ -11,6 +11,7 @@ from http.client import HTTPException as HTTPClientError
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi.openapi.docs import get_redoc_html
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response, HTMLResponse, JSONResponse, RedirectResponse, PlainTextResponse
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
@@ -26,7 +27,17 @@ DB_PATH = os.environ.get("RL_DB_PATH", str(BASE_DIR / "data" / "registrylens.db"
 ADMIN_USER = "rladmin"; ADMIN_PASS = os.environ.get("RL_ADMIN_PASS", "")
 UA = {"User-Agent": "Mozilla/5.0 (compatible; RegistryLens/1.0; +https://global-transit-authority.org)"}
 
-app = FastAPI(title="RegistryLens API", version="1.0.0", docs_url=None)
+app = FastAPI(title="RegistryLens API", version="1.0.0", docs_url=None, redoc_url=None)
+
+
+async def redoc_html(request: Request) -> HTMLResponse:
+    root_path = request.scope.get("root_path", "").rstrip("/")
+    page = get_redoc_html(openapi_url=f"{root_path}{app.openapi_url}", title=f"{app.title} - ReDoc")
+    beacon = b'''<script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "22c54a82032c4738b618c4e5aa7a111f"}'></script>'''
+    return HTMLResponse(page.body.replace(b"</head>", beacon + b"\n</head>", 1))
+
+
+app.add_route("/redoc", redoc_html, include_in_schema=False)
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["GET", "POST"], allow_headers=["*"])
 
 
