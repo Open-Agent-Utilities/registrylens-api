@@ -13,6 +13,7 @@ from time import monotonic
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse
+import idna
 
 LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
 RESERVED_SUFFIXES = {"localhost", "local", "internal", "invalid", "test", "example", "onion", "arpa", "home", "lan"}
@@ -23,8 +24,9 @@ def domain_name(value: object) -> str:
     if not isinstance(value, str) or not 1 <= len(value) <= 254:
         raise ValueError("Enter a domain such as example.com.")
     try:
-        domain = value.strip().rstrip(".").encode("idna").decode("ascii").lower()
-    except UnicodeError:
+        domain = idna.encode(value.strip(), uts46=True, transitional=False,
+                             std3_rules=True).decode("ascii").removesuffix(".")
+    except idna.IDNAError:
         raise ValueError("Enter a valid domain such as example.com.") from None
     parts = domain.split(".")
     if (len(domain) > 253 or len(parts) < 2 or not parts[-1][0:1].isalpha()
@@ -136,13 +138,14 @@ def mount_public_utilities(app, *, origin, brand, contact, static, pages):
 <title>{h(title)} | {h(brand)}</title><meta name="description" content="{h(description, quote=True)}">
 <link rel="canonical" href="{h(origin + path, quote=True)}">
 <link rel="stylesheet" href="{stylesheet_url}">{script_tag if script else ''}
+<script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{{"token": "22c54a82032c4738b618c4e5aa7a111f"}}'></script>
 </head><body><a class="skip" href="#main">Skip to content</a>
 <header><div class="frame header"><a class="brand" href="/">{h(brand)}</a><nav aria-label="Primary">{tools}<a href="/docs">API docs</a></nav></div></header>
 <main id="main" class="frame">{body}</main>
 <footer><div class="frame footer"><a href="/">Open Agents · {h(brand)}</a><nav aria-label="Footer"><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="mailto:{h(contact)}">Contact</a></nav></div></footer>
 </body></html>'''
         return HTMLResponse(markup, headers={
-            "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+            "Content-Security-Policy": "default-src 'none'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self'; connect-src 'self' https://cloudflareinsights.com; img-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
             "Referrer-Policy": "strict-origin-when-cross-origin",
             "X-Content-Type-Options": "nosniff",
         })

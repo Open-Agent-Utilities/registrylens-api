@@ -30,7 +30,8 @@ async def registration_observation(domain, rdap_lookup, observations):
 def public_registration(result):
     fields = ("domain", "registration_status", "created_utc", "expires_utc", "age_days",
               "days_until_expiry", "registrar", "source", "observed_at")
-    return {name: result.get(name) for name in fields}
+    return {**{name: result.get(name) for name in fields},
+            "expiry_status": result.get("expiration_evidence", {}).get("registry", {}).get("status", "unknown")}
 
 
 REGISTRATION_PAGE = {

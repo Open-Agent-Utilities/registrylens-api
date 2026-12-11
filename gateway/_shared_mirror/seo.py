@@ -18,12 +18,12 @@ _SITES = {
 }
 # Pages advertised per product (curated — real routes only; no admin/API/auth/checkout/webhook/mcp).
 _PAGES = {
-    "mig":          ["/", "/docs-page", "/bundle"],
-    "dropradar":    ["/", "/docs", "/bundle"],
-    "breachwatch":  ["/", "/docs", "/bundle"],
-    "edgescope":    ["/", "/docs", "/bundle"],
-    "onchainwatch": ["/", "/docs", "/bundle"],
-    "registrylens": ["/", "/docs", "/bundle"],
+    "mig":          ["/", "/docs-page"],
+    "dropradar":    ["/", "/docs"],
+    "breachwatch":  ["/", "/docs"],
+    "edgescope":    ["/", "/docs"],
+    "onchainwatch": ["/", "/docs"],
+    "registrylens": ["/", "/docs"],
 }
 _DEPLOY_DATE = datetime.datetime.now(datetime.timezone.utc).date().isoformat()  # boot = build date
 

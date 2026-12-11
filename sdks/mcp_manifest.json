@@ -1,13 +1,13 @@
 {
   "name": "registry-lens",
-  "description": "Domain registration, website trust and evidence comparison, EU VAT and IBAN checks, and OFAC SDN name evidence.",
+  "description": "Domain registration, website trust and evidence comparison, EU VAT and IBAN checks, and OFAC SDN name evidence. Registrar renewal queue.",
   "server": {
     "transport": "streamable-http",
     "base_url": "https://global-transit-authority.org",
     "auth": {
       "type": "bearer",
       "key_env": "REGISTRYLENS_API_KEY",
-      "free_key_signup": "https://global-transit-authority.org/docs"
+      "free_key_signup": "https://global-transit-authority.org/docs#get-access"
     },
     "url": "https://global-transit-authority.org/mcp"
   },
@@ -19,18 +19,23 @@
         "type": "object",
         "properties": {
           "domain": {
-            "type": "string"
+            "type": "string",
+            "description": "DNS hostname without a scheme, port or path, e.g. example.com."
           }
         },
         "required": [
           "domain"
         ]
-      }
-    },
-    {
-      "name": "rl_history",
-      "description": "Wayback continuity summary",
-      "inputSchema": {
+      },
+      "title": "Look Up Domain Registration",
+      "annotations": {
+        "title": "Look Up Domain Registration",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
+      "outputSchema": {
         "type": "object",
         "properties": {
           "domain": {
@@ -43,9 +48,107 @@
       }
     },
     {
-      "name": "rl_score",
-      "description": "Composite aged-domain score 0-100",
+      "name": "rl_renewal_queue",
+      "description": "Review up to six domain renewals using separate registrar and registry RDAP expiration evidence.",
       "inputSchema": {
+        "type": "object",
+        "required": [
+          "domains"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "domains": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 6,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "maxLength": 254
+            },
+            "description": "Array of 1–6 distinct DNS domains, e.g. [\"example.com\",\"example.org\"]."
+          },
+          "horizon_days": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 365,
+            "default": 30,
+            "description": "Integer renewal horizon from 1 to 365 days, e.g. 30."
+          }
+        }
+      },
+      "title": "Review Domain Renewals",
+      "annotations": {
+        "title": "Review Domain Renewals",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "receipt_version": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "receipt_version"
+        ]
+      }
+    },
+    {
+      "name": "rl_history",
+      "description": "Wayback continuity summary",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "domain": {
+            "type": "string",
+            "description": "DNS hostname without a scheme, port or path, e.g. example.com."
+          }
+        },
+        "required": [
+          "domain"
+        ]
+      },
+      "title": "Look Up Domain Archive History",
+      "annotations": {
+        "title": "Look Up Domain Archive History",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
+      "outputSchema": {
+        "type": "object",
+        "description": "Look Up Domain Archive History receipt. Fields vary with the result status and evidence available."
+      }
+    },
+    {
+      "name": "rl_score",
+      "description": "Composite aged-domain score 0-100. Live lookups can take around 3 seconds.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "domain": {
+            "type": "string",
+            "description": "DNS hostname without a scheme, port or path, e.g. example.com."
+          }
+        },
+        "required": [
+          "domain"
+        ]
+      },
+      "title": "Score Domain History",
+      "annotations": {
+        "title": "Score Domain History",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
+      "outputSchema": {
         "type": "object",
         "properties": {
           "domain": {
@@ -67,11 +170,38 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Nonempty array of exact domains, up to 3 on Free or 25 on paid plans, e.g. [\"example.com\",\"example.org\"]."
           }
         },
         "required": [
           "domains"
+        ]
+      },
+      "title": "Rank Domain History Scores",
+      "annotations": {
+        "title": "Rank Domain History Scores",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ranked": {
+            "type": "array"
+          },
+          "best_pick": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "ranked",
+          "best_pick"
         ]
       }
     },
@@ -85,9 +215,33 @@
         ],
         "properties": {
           "domain": {
-            "type": "string"
+            "type": "string",
+            "description": "DNS hostname without a scheme, port or path, e.g. example.com."
           }
         }
+      },
+      "title": "Inspect Website Trust",
+      "annotations": {
+        "title": "Inspect Website Trust",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "domain": {
+            "type": "string"
+          },
+          "findings": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "domain",
+          "findings"
+        ]
       }
     },
     {
@@ -101,14 +255,49 @@
           "vat": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 40
+            "maxLength": 40,
+            "description": "EU country prefix followed by its national VAT number, e.g. DE136695976."
           },
           "iban": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 64
+            "maxLength": 64,
+            "description": "International Bank Account Number with country and check digits, e.g. DE89370400440532013000."
           }
         }
+      },
+      "title": "Check VAT and IBAN",
+      "annotations": {
+        "title": "Check VAT and IBAN",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "observed_utc": {
+            "type": "string"
+          },
+          "vat": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "iban": {
+            "type": [
+              "object",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "observed_utc",
+          "vat",
+          "iban"
+        ]
       }
     },
     {
@@ -124,9 +313,29 @@
           "name": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 140
+            "maxLength": 140,
+            "description": "Name of a person or entity as text, up to 140 characters, e.g. Example Trading Ltd."
           }
         }
+      },
+      "title": "Check OFAC Name Evidence",
+      "annotations": {
+        "title": "Check OFAC Name Evidence",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ]
       }
     },
     {
@@ -151,16 +360,19 @@
               "domain": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 254
+                "maxLength": 254,
+                "description": "DNS hostname without a scheme, port or path, e.g. example.com."
               },
               "observed_at": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 40
+                "maxLength": 40,
+                "description": "ISO 8601 UTC timestamp, e.g. 2026-10-17T12:00:00Z."
               },
               "receipt_version": {
                 "type": "integer",
-                "const": 1
+                "const": 1,
+                "description": "Receipt format version. Only integer 1 is supported, e.g. 1."
               },
               "findings": {
                 "type": "array",
@@ -181,28 +393,35 @@
                         "Public archive history",
                         "Public DNS",
                         "HTTPS certificate"
-                      ]
+                      ],
+                      "description": "Finding label: Registration record, Public archive history, Public DNS or HTTPS certificate, e.g. Public DNS."
                     },
                     "status": {
                       "type": "string",
-                      "maxLength": 32
+                      "maxLength": 32,
+                      "description": "Status copied from the original source finding, e.g. observed."
                     },
                     "source": {
                       "type": "string",
-                      "maxLength": 100
+                      "maxLength": 100,
+                      "description": "Source label copied exactly from the original evidence, e.g. RDAP."
                     },
                     "observed_at": {
                       "type": "string",
                       "minLength": 1,
-                      "maxLength": 40
+                      "maxLength": 40,
+                      "description": "ISO 8601 UTC timestamp, e.g. 2026-10-17T12:00:00Z."
                     },
                     "evidence": {
-                      "type": "object"
+                      "type": "object",
+                      "description": "Unmodified evidence object for the finding, e.g. {\"public_address_count\":1} for Public DNS."
                     }
                   }
-                }
+                },
+                "description": "Array of up to four findings copied verbatim from a website trust receipt, e.g. the findings from rl_website_trust."
               }
-            }
+            },
+            "description": "Complete baseline website trust receipt, e.g. the object returned by rl_website_trust for example.com."
           },
           "current": {
             "type": "object",
@@ -215,16 +434,19 @@
               "domain": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 254
+                "maxLength": 254,
+                "description": "DNS hostname without a scheme, port or path, e.g. example.com."
               },
               "observed_at": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 40
+                "maxLength": 40,
+                "description": "ISO 8601 UTC timestamp, e.g. 2026-10-17T12:00:00Z."
               },
               "receipt_version": {
                 "type": "integer",
-                "const": 1
+                "const": 1,
+                "description": "Receipt format version. Only integer 1 is supported, e.g. 1."
               },
               "findings": {
                 "type": "array",
@@ -245,30 +467,92 @@
                         "Public archive history",
                         "Public DNS",
                         "HTTPS certificate"
-                      ]
+                      ],
+                      "description": "Finding label: Registration record, Public archive history, Public DNS or HTTPS certificate, e.g. Public DNS."
                     },
                     "status": {
                       "type": "string",
-                      "maxLength": 32
+                      "maxLength": 32,
+                      "description": "Status copied from the original source finding, e.g. observed."
                     },
                     "source": {
                       "type": "string",
-                      "maxLength": 100
+                      "maxLength": 100,
+                      "description": "Source label copied exactly from the original evidence, e.g. RDAP."
                     },
                     "observed_at": {
                       "type": "string",
                       "minLength": 1,
-                      "maxLength": 40
+                      "maxLength": 40,
+                      "description": "ISO 8601 UTC timestamp, e.g. 2026-10-17T12:00:00Z."
                     },
                     "evidence": {
-                      "type": "object"
+                      "type": "object",
+                      "description": "Unmodified evidence object for the finding, e.g. {\"public_address_count\":1} for Public DNS."
                     }
                   }
-                }
+                },
+                "description": "Array of up to four findings copied verbatim from a website trust receipt, e.g. the findings from rl_website_trust."
               }
-            }
+            },
+            "description": "Complete current website trust receipt, e.g. the object returned by rl_website_trust for example.com."
           }
         }
+      },
+      "title": "Compare Website Trust Evidence",
+      "annotations": {
+        "title": "Compare Website Trust Evidence",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "domain": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "domain"
+        ]
+      }
+    },
+    {
+      "name": "rl_quota_status",
+      "description": "Read this key's monthly limit, remaining calls, and next UTC reset. Free to call even at zero balance.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "title": "RegistryLens Quota Status",
+      "annotations": {
+        "title": "RegistryLens Quota Status",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer"
+          },
+          "remaining": {
+            "type": "integer"
+          },
+          "resets_at_utc": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "limit",
+          "remaining",
+          "resets_at_utc"
+        ]
       }
     }
   ],
