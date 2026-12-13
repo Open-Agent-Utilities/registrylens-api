@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pending Delete Domains: What It Means | RegistryLens</title>
+<meta name="description" content="Pending delete is the last status before a domain is purged, after the redemption period. See the stages, the day counts and how to read the status in a lookup.">
+<link rel="canonical" href="https://global-transit-authority.org/blog/pending-delete-domains">
+<meta name="robots" content="index,follow">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="RegistryLens">
+<meta property="og:title" content="Pending Delete Domains: What It Means and How to Check">
+<meta property="og:description" content="Pending delete is the last status before a domain is purged. See the stages, the day counts and how to read the status in a lookup.">
+<meta property="og:url" content="https://global-transit-authority.org/blog/pending-delete-domains">
+<meta property="og:image" content="https://global-transit-authority.org/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Pending Delete Domains: What It Means and How to Check">
+<meta name="twitter:description" content="Pending delete is the last status before a domain is purged. See the stages, the day counts and how to read the status in a lookup.">
+<meta name="twitter:image" content="https://global-transit-authority.org/og.png">
+<link rel="icon" type="image/svg+xml" href="/logo.svg">
+<link rel="stylesheet" href="/assets/public-tool.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header><div class="frame header">
+<a class="brand" href="/">RegistryLens</a>
+<nav aria-label="Main"><a href="/#pricing">Pricing</a><a href="/docs">Docs</a><a href="/domain-age-checker">Domain age checker</a><a href="/website-trust-checker">Website trust checker</a></nav>
+</div></header>
+<main id="main" class="article">
+<h1>Pending Delete Domains: What It Means and How to Check</h1>
+<p class="lead">Pending delete domains are names in the last stage before the registry purges them. ICANN says a domain reaches it after 30 days in redemption without a restore, and stays there for several days. After the purge it can be registered again.</p>
+
+<h2>What pending delete means</h2>
+<p>Pending delete is a domain status. In the <a href="https://www.icann.org/resources/pages/epp-status-codes-2014-06-16-en">ICANN list of EPP status codes</a>, it means the domain has been in redemption for 30 days and was not restored. It remains in this status for several days, then it is purged from the registry database.</p>
+<p>In an RDAP response the status is written in lowercase words: "pending delete". The <a href="https://www.iana.org/assignments/rdap-json-values">IANA RDAP values registry</a> defines it as a deletion request that is not yet complete, and adds that for domains the name might no longer be published in DNS even though it has not been purged yet.</p>
+<p>ICANN also says the status can appear together with redemption period or pending restore. In that case the description of that other status applies.</p>
+<p>If the domain is yours and you want to keep it, contact your registrar immediately. Which options are open is the registrar's to tell you.</p>
+
+<section class="product-block" aria-labelledby="pb-title">
+<div>
+<h2 id="pb-title">Know a domain's full story before you buy it</h2>
+<p>RegistryLens returns RDAP registration data, Wayback Machine history, live DNS posture and a composite aged-domain score, one API call each.</p>
+<a class="btn-link" href="/">See RegistryLens</a>
+</div>
+<div>
+<table class="eps">
+<tbody>
+<tr><th scope="row">/v1/domains/lookup</th><td>Registrar, dates, domain age, status flags</td></tr>
+<tr><th scope="row">/v1/domains/history</th><td>Years active, gaps</td></tr>
+<tr><th scope="row">/v1/domains/posture</th><td>A, MX, NS, TXT, SPF, parking</td></tr>
+<tr><th scope="row">/v1/domains/score</th><td>Composite 0 to 100 score</td></tr>
+</tbody>
+</table>
+</div>
+</section>
+
+<h2>Domain lifecycle: from expiry to deletion</h2>
+<p>The table follows the statuses in the order a domain can pass through them. Day counts appear only where ICANN gives one.</p>
+<div class="compare">
+<table>
+<caption class="best">Registry grace statuses, their RDAP wording and what each means</caption>
+<thead><tr><th scope="col">Stage</th><th scope="col">RDAP status</th><th scope="col">What it means</th><th scope="col">What can still happen</th></tr></thead>
+<tbody>
+<tr><th scope="row">Add period</th><td>add period</td><td>Grace period after the initial registration</td><td>The registrar can delete the name and the registry may credit the registration cost</td></tr>
+<tr><th scope="row">Auto renew period</th><td>auto renew period</td><td>Grace period after the registry renewed the name automatically at expiry</td><td>To drop the name, contact your registrar to discuss the options</td></tr>
+<tr><th scope="row">Redemption period</th><td>redemption period</td><td>The registrar asked the registry to delete the domain. Held for 30 days</td><td>The registrar can restore it once the issue is resolved and the fee is paid</td></tr>
+<tr><th scope="row">Pending restore</th><td>pending restore</td><td>The registrar asked to restore a domain in redemption and must send documentation</td><td>Without documentation in the set period, often seven days, it reverts to redemption period</td></tr>
+<tr><th scope="row">Pending delete</th><td>pending delete</td><td>Redemption ended without a restore. Stays for several days</td><td>The domain is purged from the registry database</td></tr>
+<tr><th scope="row">After the purge</th><td>none</td><td>The registry no longer holds the name</td><td>It can be registered again under the registry's policies</td></tr>
+</tbody>
+</table>
+</div>
+<p>Pending delete and redemption period are the two stages people confuse. In redemption the registrar can still restore the name. In pending delete, ICANN's guidance is to contact the registrar at once.</p>
+
+<h2>How to check if a domain is pending delete</h2>
+<ol>
+<li>Enter the domain in the free <a href="/domain-age-checker">domain age and expiry checker</a>. It needs no sign-in.</li>
+<li>Or call <code>GET /v1/domains/lookup?d=&lt;domain&gt;</code> with your key. The <a href="/docs">API docs</a> list the request and the response fields.</li>
+<li>Read the status flags. The lookup returns the registrar, the created and expiry dates, the domain age, the nameservers and the status flags.</li>
+<li>Match each flag to the table above. "redemption period" means the name is held for restore. "pending delete" means it is in the last stage before the purge.</li>
+</ol>
+<p>To watch a name over time, <a href="/">RegistryLens</a> lets any authenticated plan save a manual expiry watch over REST.</p>
+
+<h2>What the status does not tell you</h2>
+<ul>
+<li><strong>The purge moment.</strong> The status gives no date. ICANN words the stage as "several days".</li>
+<li><strong>Availability.</strong> RDAP dates and statuses are registration evidence. They do not establish that you can buy the name.</li>
+<li><strong>A single stage.</strong> Statuses can be combined, so read every flag on the record, not only one.</li>
+<li><strong>Who can act.</strong> Restoring a name goes through the registrar. The status is a report, not a way to change it.</li>
+</ul>
+
+<section class="faq">
+<h2>FAQ</h2>
+<h3>Can a pending delete domain be restored?</h3>
+<p>ICANN tells the registrant to contact the registrar immediately to discuss what options are available. Whether a restore is still possible is for the registrar to answer.</p>
+<h3>How long does pending delete last?</h3>
+<p>ICANN says "several days", after the 30 days in redemption period. Its redemption entry also says the domain is purged five calendar days after redemption ends. The exact length is not in the status.</p>
+<h3>Does pending delete mean the website is offline?</h3>
+<p>Possibly. The IANA registry notes that a pending delete domain might no longer be published in DNS. Whether it resolves depends on the record, so check the nameservers in the lookup.</p>
+<h3>Can I register a pending delete domain right away?</h3>
+<p>No. ICANN says the name is available for registration again only after deletion, in line with the registry's policies. A status in a lookup is not an availability promise.</p>
+</section>
+
+<p><a class="btn-link" href="/docs#get-access">Get a free API key</a></p>
+</main>
+<footer><div class="frame footer"><span>RegistryLens, operated by Open Agents</span><span><a href="/terms">Terms</a> · <a href="/privacy">Privacy</a></span></div></footer>
+</body>
+</html>
