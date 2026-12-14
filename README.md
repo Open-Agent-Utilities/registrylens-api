@@ -1,6 +1,6 @@
 # registry-lens
 
-Domain registration intelligence API: RDAP records, Wayback continuity, aged-domain scoring & batch ranking.
+Domain registration intelligence API: RDAP records, sampled Wayback history, aged-domain scoring & batch ranking.
 
 **Live instance:** https://global-transit-authority.org (free tier: POST `/keys/self-serve` with an email → bearer key, no card)
 

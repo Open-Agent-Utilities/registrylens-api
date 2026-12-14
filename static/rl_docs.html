@@ -81,7 +81,7 @@ footer{border-top:1px solid #cfe7da;margin-top:44px;padding:16px 0;color:#5a7566
   }
 }</code></pre>
   </details>
-  <p><strong>Start here</strong> with <code>rl_lookup</code>.</p><p><code>rl_score</code> makes live lookups and can take around three seconds.</p>
+  <p><strong>Start here</strong> with <code>rl_lookup</code>.</p><p><code>rl_score</code> can return a cached score. Its DNS data can be up to 30 minutes old.</p>
 </section>
 <section id="get-access" aria-label="Verified free key signup">
 <p>We’ll email you an eight-character code to issue or replace a free API key.</p>
@@ -241,9 +241,9 @@ footer{border-top:1px solid #cfe7da;margin-top:44px;padding:16px 0;color:#5a7566
 </script>
 <h2>Endpoints</h2>
 <p><code>GET /v1/domains/lookup?d=&lt;domain&gt;</code> — RDAP registration record</p>
-<p><code>GET /v1/domains/history?d=</code> — Wayback coverage 1996→now</p>
-<p><code>GET /v1/domains/posture?d=</code> — live DNS + parking detection</p>
-<p><code>GET /v1/domains/score?d=</code> — composite score and flags. A score stays null when registration age, archive history or required DNS evidence is unavailable. <code>public_address</code> describes DNS and the website reachability check is separate.</p>
+<p><code>GET /v1/domains/history?d=</code>. First and last archived years and gaps in coverage, based on up to 200 monthly Wayback snapshots.</p>
+<p><code>GET /v1/domains/posture?d=</code>. DNS and parking signals checked within the last 15 minutes.</p>
+<p><code>GET /v1/domains/score?d=</code>. Composite score and flags. DNS data in scores can be up to 30 minutes old. A score stays null when registration age, archive history or required DNS evidence is unavailable. <code>public_address</code> describes DNS. Neither score nor posture checks whether the website loads. <code>POST /v1/trust</code> checks the TLS certificate on port 443. A certificate does not show that a page loads.</p>
 <p><code>POST /v1/domains/score-batch</code> — body <code>{"domains":["a.com","b.com"]}</code>, ranked best-first</p>
 <p>Save a domain with <code>POST /v1/watches</code> and <code>{"domain":"example.com"}</code>. The optional <code>notify_days</code> field defaults to 30. Call <code>GET /v1/watches/check</code> with the same RegistryLens key to check its saved domains. The result uses explicit registrar dates for due decisions and lists inconclusive checks under <code>unknown</code>. Re-add any watches created before key-scoped storage.</p>
 <p>Run checks from your client. The watch endpoints do not send email.</p>

@@ -99,7 +99,7 @@
     },
     {
       "name": "rl_history",
-      "description": "Wayback continuity summary",
+      "description": "First and last archived years and gaps in coverage, based on up to 200 monthly Wayback snapshots.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -127,7 +127,7 @@
     },
     {
       "name": "rl_score",
-      "description": "Composite aged-domain score 0-100. Live lookups can take around 3 seconds.",
+      "description": "Composite aged-domain score 0-100. DNS data in the score can be up to 30 minutes old.",
       "inputSchema": {
         "type": "object",
         "properties": {

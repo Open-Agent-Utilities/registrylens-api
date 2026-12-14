@@ -15,7 +15,7 @@
 <link rel="icon" type="image/png" sizes="64x64" href="/favicon.ico">
 <link rel="icon" type="image/svg+xml" href="/logo.svg">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>RegistryLens — Domain Registration Intelligence</title>
+<title>RegistryLens | Domain Registration Intelligence</title>
 <meta name="description" content="RDAP, Wayback history, aged-domain scoring. Free tier.">
 <style>
 :root{--ink:#101b14;--accent:#0e7a4f;--bg:#f4faf6;--line:#cfe7da}
@@ -60,7 +60,7 @@ footer{border-top:1px solid var(--line);margin-top:52px;padding:18px 0;color:#5a
 </div></header>
 <main class="wrap">
 <h1>Know a domain's full story before you buy it.</h1>
-<p class="sub">Registration data (RDAP), decades of Wayback Machine history, live DNS posture and a composite aged-domain score — one API call each. Built for domain investors, expired-domain hunters and SEO teams.</p>
+<p class="sub">Get registration data (RDAP), sampled Wayback history, DNS posture or an aged-domain score in one call each. DNS checks can be up to 15 minutes old in posture results and up to 30 minutes old in scores. Built for domain investors, expired-domain hunters and SEO teams.</p>
 <p><a class="cta" href="/docs#get-access">Get a free API key</a></p>
 <p class="mcp-compatible">Works with Claude, Cursor and other MCP clients.</p>
 
@@ -115,7 +115,7 @@ footer{border-top:1px solid var(--line);margin-top:52px;padding:18px 0;color:#5a
 <table>
 <tr><th>Endpoint</th><th>Answers</th></tr>
 <tr><td><code>GET /v1/domains/lookup?d=express-coffee.com</code></td><td>Registrar, created/expires dates, domain age, nameservers, status flags</td></tr>
-<tr><td><code>GET /v1/domains/history?d=…</code></td><td>Years active, coverage gaps, first/last archived — was this ever a real site?</td></tr>
+<tr><td><code>GET /v1/domains/history?d=…</code></td><td>First and last archived years and gaps in coverage, based on up to 200 monthly Wayback snapshots.</td></tr>
 <tr><td><code>GET /v1/domains/posture?d=…</code></td><td>Public address, mail servers, SPF, parking signals (Sedo/Afternic detectors)</td></tr>
 <tr><td><code>GET /v1/domains/score?d=…</code></td><td>Flags and a 0-100 score. The score requires domain age, archive history, public address status and mail status.</td></tr>
 <tr><td><code>POST /v1/domains/score-batch</code></td><td>Rank up to 3 candidates with a free key or 25 on a paid plan.</td></tr>
@@ -140,7 +140,7 @@ footer{border-top:1px solid var(--line);margin-top:52px;padding:18px 0;color:#5a
 <ul class="feat"><li>500 calls/month</li><li>Score 25/batch</li></ul>
 <a class="btn" href="/pay/builder">Choose Builder</a></div>
 <div class="card"><h3>Pro</h3><div class="price">€49</div><div>per month</div>
-<ul class="feat"><li>3,000 calls/month</li><li>Score 25/batch</li><li>Priority cache</li></ul>
+<ul class="feat"><li>3,000 calls/month</li><li>Score 25/batch</li></ul>
 <a class="btn" href="/pay/pro">Choose Pro</a></div>
 </div>
 <p>Need more capacity? <a href="mailto:support@market-insight-global.com">Contact us</a>.</p>
