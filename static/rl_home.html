@@ -116,15 +116,15 @@ footer{border-top:1px solid var(--line);margin-top:52px;padding:18px 0;color:#5a
 <tr><th>Endpoint</th><th>Answers</th></tr>
 <tr><td><code>GET /v1/domains/lookup?d=express-coffee.com</code></td><td>Registrar, created/expires dates, domain age, nameservers, status flags</td></tr>
 <tr><td><code>GET /v1/domains/history?d=…</code></td><td>Years active, coverage gaps, first/last archived — was this ever a real site?</td></tr>
-<tr><td><code>GET /v1/domains/posture?d=…</code></td><td>A/MX/NS/TXT live now, SPF, parking signals (Sedo/Afternic detectors)</td></tr>
-<tr><td><code>GET /v1/domains/score?d=…</code></td><td>Composite 0-100 aged-domain score + buy signals + flags</td></tr>
-<tr><td><code>POST /v1/domains/score-batch</code></td><td>Rank up to 25 candidates — returns best pick</td></tr>
+<tr><td><code>GET /v1/domains/posture?d=…</code></td><td>Public address, mail servers, SPF, parking signals (Sedo/Afternic detectors)</td></tr>
+<tr><td><code>GET /v1/domains/score?d=…</code></td><td>Flags and a 0-100 score. The score requires domain age, archive history, public address status and mail status.</td></tr>
+<tr><td><code>POST /v1/domains/score-batch</code></td><td>Rank up to 3 candidates with a free key or 25 on a paid plan.</td></tr>
 </table>
 <h2>Sample response</h2>
 <pre>{
   "domain": "example-expired.com",
   "composite_score": 71,
-  "flags": ["aged_5y_plus", "no_site_live"],
+  "flags": ["aged_5y_plus", "expiring_soon"],
   "interpretation": "strong candidate",
   "registrar": "GoDaddy LLC",
   "days_until_expiry": 12
