@@ -557,16 +557,30 @@
     }
   ],
   "tiers": {
-    "free": {
-      "calls": 30
-    },
     "scout": {
-      "price_eur": 29,
-      "calls": 500
+      "price_eur": 0,
+      "calls": 30,
+      "period": "month",
+      "single_lookups": true,
+      "score_batch_limit": 3
     },
-    "hunter": {
-      "price_eur": 79,
-      "calls": 3000
+    "starter": {
+      "price_eur": 9,
+      "calls": 200,
+      "period": "month",
+      "score_batch_limit": 25
+    },
+    "builder": {
+      "price_eur": 19,
+      "calls": 500,
+      "period": "month",
+      "score_batch_limit": 25
+    },
+    "pro": {
+      "price_eur": 49,
+      "calls": 3000,
+      "period": "month",
+      "score_batch_limit": 25
     }
   }
 }
