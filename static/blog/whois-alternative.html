@@ -3,119 +3,98 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>WHOIS alternative for domain lookups | RegistryLens</title>
-<meta name="description" content="Find a WHOIS alternative for checking domain registration, expiry dates and DNS. Compare free browser lookups and RDAP APIs by features and price.">
+<title>WHOIS Alternative for RDAP &amp; Counterparty Domain Checks | RegistryLens</title>
+<meta name="description" content="Compare WHOIS alternatives from free ICANN RDAP lookups and bulk WHOIS APIs to full pre-payment counterparty and domain-hijack verification.">
 <link rel="canonical" href="https://global-transit-authority.org/blog/whois-alternative">
 <meta name="robots" content="index,follow">
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="RegistryLens">
-<meta property="og:title" content="WHOIS alternative for domain lookups">
-<meta property="og:description" content="Find a WHOIS alternative for checking domain registration, expiry dates and DNS. Compare free browser lookups and RDAP APIs by features and price.">
+<meta property="og:title" content="WHOIS Alternative for RDAP &amp; Counterparty Domain Checks">
+<meta property="og:description" content="Compare free ICANN RDAP lookups, raw WHOIS APIs, and full pre-payment counterparty verification APIs.">
 <meta property="og:url" content="https://global-transit-authority.org/blog/whois-alternative">
 <meta property="og:image" content="https://global-transit-authority.org/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="WHOIS alternative for domain lookups">
-<meta name="twitter:description" content="Find a WHOIS alternative for checking domain registration, expiry dates and DNS. Compare free browser lookups and RDAP APIs by features and price.">
+<meta name="twitter:title" content="WHOIS Alternative for RDAP &amp; Counterparty Domain Checks">
+<meta name="twitter:description" content="Compare free ICANN RDAP lookups, raw WHOIS APIs, and full pre-payment counterparty verification APIs.">
 <meta name="twitter:image" content="https://global-transit-authority.org/og.png">
 <link rel="icon" type="image/svg+xml" href="/logo.svg">
-<link rel="stylesheet" href="/assets/public-tool.css">
+<link rel="stylesheet" href="/assets/public-tool.css?v=20261220d">
+<script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "22c54a82032c4738b618c4e5aa7a111f"}'></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
 <header><div class="frame header">
 <a class="brand" href="/">RegistryLens</a>
-<nav aria-label="Main"><a href="/#pricing">Pricing</a><a href="/docs">Docs</a><a href="/domain-age-checker">Domain age checker</a><a href="/website-trust-checker">Website trust checker</a></nav>
+<nav aria-label="Main"><a href="/#firewall">KYB Firewall</a><a href="/#pricing">Pricing</a><a href="/docs">Docs</a><a href="/guides/index">Guides</a><a href="/domain-age-checker">Domain age</a></nav>
 </div></header>
 <main id="main" class="article">
-<h1>WHOIS alternative for domain lookups</h1>
-<p class="lead">For domain buyers, our <a href="/">RegistryLens</a> API is a WHOIS alternative that checks registration, archive history and DNS. The <a href="https://www.icann.org/en/contracted-parties/registry-operators/resources/registration-data-access-protocol">Registration Data Access Protocol (RDAP)</a> is the standard replacement for WHOIS on generic extensions such as .org, and returns records in a consistent format. Country-code support varies.</p>
+<h1>WHOIS alternative for RDAP lookups and vendor domain vetting</h1>
+<p class="lead">The <a href="https://www.icann.org/en/contracted-parties/registry-operators/resources/registration-data-access-protocol">Registration Data Access Protocol (RDAP)</a> replaced legacy port-43 WHOIS across most generic TLDs in January 2025. The right WHOIS alternative depends on what you actually need: if you only want high-volume raw registration JSON, use a raw WHOIS/RDAP API such as WhoisJSON or ICANN Lookup. If you are vetting whether a vendor or counterparty domain is safe to pay or trust, raw RDAP alone is not enough, and <a href="/">RegistryLens</a> layers Wayback hijack detection, BEC lookalikes, EU VIES VAT/IBAN checks, GLEIF LEI, sovereign sanctions, and Ed25519 receipts on top.</p>
 
-<h2>WHOIS alternatives compared</h2>
+<h2>WHOIS alternatives compared honestly</h2>
 <div class="compare">
 <table>
-<caption class="best">Seven domain lookup services</caption>
+<caption class="best">Seven WHOIS and RDAP alternatives compared by use case and price</caption>
 <thead><tr><th scope="col">Product</th><th scope="col">Best for</th><th scope="col">Platforms</th><th scope="col">Price</th></tr></thead>
 <tbody>
-<tr><th scope="row"><a href="/">RegistryLens</a></th><td>Domain buyers</td><td>Browser,<br>REST API, MCP</td><td><a href="/#pricing">Free tools. Scout gives 30 free<br> calls/month. Starter costs<br> 9 EUR/month for 200 calls</a></td></tr>
-<tr><th scope="row"><a href="https://lookup.icann.org/en">ICANN Lookup</a></th><td>One RDAP record</td><td>Browser</td><td><a href="https://www.icann.org/en/contracted-parties/registry-operators/registration-data-access-protocol/information-for-rdap-users-31-08-2018-en">Free</a></td></tr>
-<tr><th scope="row"><a href="https://who.is/">Who.is</a></th><td>DNS and certificate<br> changes</td><td>Browser,<br>REST API, MCP</td><td><a href="https://who.is/docs/api">Free plan for cached lookups.<br> $4.99 per 2,000 credits</a></td></tr>
-<tr><th scope="row"><a href="https://www.whois.com/whois/">Whois.com</a></th><td>Domain and IP<br> searches</td><td>Browser</td><td>Free</td></tr>
-<tr><th scope="row"><a href="https://whois.whoisxmlapi.com/">WhoisXML API</a></th><td>WHOIS with<br> RDAP fallback</td><td>Browser,<br>REST API, MCP</td><td><a href="https://whois.whoisxmlapi.com/pricing">500 free API requests</a></td></tr>
-<tr><th scope="row"><a href="https://www.whoisjson.com/">WhoisJSON</a></th><td>Registration and<br> availability</td><td>Browser demo,<br>REST API, MCP</td><td><a href="https://www.whoisjson.com/pricing">Free plan with 1,000<br> requests/month. Pro costs<br> 8 EUR/month for 30,000</a></td></tr>
-<tr><th scope="row"><a href="https://www.whoxy.com/">Whoxy</a></th><td>Prepaid lookups</td><td>Browser demo,<br> API</td><td><a href="https://www.whoxy.com/pricing.php">500 free credits per API with<br> a company name and verified<br> company-domain email address.<br> $25 for 10,000 live lookups</a></td></tr>
+<tr><th scope="row"><a href="/">RegistryLens</a></th><td>Pre-payment vendor &amp; counterparty risk (RDAP + hijack + BEC + VIES/IBAN + LEI + OFAC/UK/UN + Ed25519 receipt)</td><td>Browser, REST API, keyless MCP</td><td><a href="/#pricing">Free tools + 15 keyless MCP calls/day. Starter €39/mo (1,000 checks)</a></td></tr>
+<tr><th scope="row"><a href="https://lookup.icann.org/en">ICANN Lookup</a></th><td>Checking one raw RDAP record manually</td><td>Browser</td><td>Free</td></tr>
+<tr><th scope="row"><a href="https://www.whoisjson.com/">WhoisJSON</a></th><td>High-volume raw WHOIS / registration JSON</td><td>Browser demo, REST API, MCP</td><td>Free 1,000 req/mo; Pro €8/mo for 30,000 raw lookups</td></tr>
+<tr><th scope="row"><a href="https://who.is/">Who.is</a></th><td>Historical DNS and certificate snapshots</td><td>Browser, REST API, MCP</td><td>Free cached lookups; paid credit packs</td></tr>
+<tr><th scope="row"><a href="https://www.whois.com/whois/">Whois.com</a></th><td>Quick manual domain and IP lookups</td><td>Browser</td><td>Free</td></tr>
+<tr><th scope="row"><a href="https://whois.whoisxmlapi.com/">WhoisXML API</a></th><td>Legacy WHOIS with automatic RDAP fallback</td><td>Browser, REST API, MCP</td><td>500 free API requests; paid volume tiers</td></tr>
+<tr><th scope="row"><a href="https://www.whoxy.com/">Whoxy</a></th><td>Prepaid non-expiring raw WHOIS credits</td><td>Browser demo, API</td><td>$25 per 10,000 live raw lookups</td></tr>
 </tbody>
 </table>
 </div>
 
 <section class="product-block" aria-labelledby="pb-title">
 <div>
-<h2 id="pb-title">Check a domain's registration, archive history and DNS before you buy it</h2>
-<p>RegistryLens returns RDAP registration data, sampled Wayback Machine history, DNS checks and an aged-domain score, one API call each.</p>
-<a class="btn-link" href="/">See RegistryLens</a>
+<h2 id="pb-title">Need more than raw registration dates?</h2>
+<p>Raw RDAP tells you when a domain was registered, not whether it is a hijacked drop, a lookalike of your supplier, or tied to an invalid IBAN. Run our live Pre-Payment Counterparty &amp; KYB Firewall free in your browser.</p>
+<a class="btn-link" href="/#firewall">Try Live KYB Firewall</a>
 </div>
 <div>
 <table class="eps">
 <tbody>
-<tr><th scope="row">/v1/domains/lookup</th><td>Registrar, dates, domain age</td></tr>
-<tr><th scope="row">/v1/domains/history</th><td>Years with archived captures, gaps</td></tr>
-<tr><th scope="row">/v1/domains/posture</th><td>Public address, mail servers, SPF, parking signals</td></tr>
-<tr><th scope="row">/v1/domains/score</th><td>Score from 0 to 100 when all the evidence is available</td></tr>
+<tr><th scope="row">/v1/counterparty/verify</th><td>Full ALLOW / REVIEW / BLOCK verdict + Ed25519 receipt</td></tr>
+<tr><th scope="row">/v1/trust</th><td>RDAP + Wayback + DNS + port 443 TLS evidence</td></tr>
+<tr><th scope="row">/v1/domains/lookup</th><td>Raw RDAP registrar, dates, age, and status flags</td></tr>
+<tr><th scope="row">/domain-age-checker</th><td>Free zero-signup browser RDAP age &amp; expiry checker</td></tr>
 </tbody>
 </table>
 <pre><code>{
-  "domain": "example-expired.com",
-  "composite_score": 71,
-  "flags": ["aged_5y_plus", "expiring_soon"],
-  "interpretation": "strong candidate",
-  "registrar": "GoDaddy LLC",
-  "days_until_expiry": 12
+  "verdict": "REVIEW",
+  "risk_score": 45,
+  "reason_codes": ["domain_dropped_and_reregistered"],
+  "signed_receipt": { "alg": "Ed25519", "mode": "production" }
 }</code></pre>
 </div>
 </section>
 
-<h2>1. RegistryLens</h2>
-<p>Enter the domain in the free <a href="/domain-age-checker">domain age and expiry checker</a> and select <strong>Check domain</strong>. When the registry publishes them, the results show the registration date, the expiry date and the days remaining.</p>
-<p>Before bidding, enter the same name in the <a href="/website-trust-checker">website trust checker</a> to see the first and last sampled archive years. If the first year predates the current registration, it points to earlier use of the name. For a shortlist, the <a href="/docs">RegistryLens API</a> can rank up to 25 candidates per batch on paid plans.</p>
-
-<h2>2. ICANN Lookup</h2>
-<p>Use ICANN Lookup when you need to confirm the current registrar or check a status flag on one domain. Enter the domain name in the search box. The browser sends the RDAP query directly, so you can read the registration record without setting up an API client.</p>
-
-<h2>3. Who.is</h2>
-<p>Stay with Who.is if you need to see when a domain changed nameservers or certificates. Accessing DNS and TLS certificate change timelines through the <a href="https://who.is/docs/api">Who.is API</a> requires a paid plan or purchased credits. A cached lookup costs one credit. A live refresh costs two credits and a full domain history costs 200, and both need a paid plan or purchased credits.</p>
-
-<h2>4. Whois.com</h2>
-<p>Whois.com accepts a domain name or an IP address in the same search box. Search the domain to find its registrar, registration dates and nameservers. If you have an IP address instead, enter it to see who holds the address allocation.</p>
-
-<h2>5. WhoisXML API</h2>
-<p>WhoisXML API lets you choose WHOIS or RDAP with a request parameter. It also offers automatic RDAP fallback. If you maintain an existing WHOIS integration, you can compare the fields your application uses across both protocols and keep the output in JSON or XML.</p>
-
-<h2>6. WhoisJSON</h2>
-<p>WhoisJSON suits a domain search form that checks availability and shows registration details for names already taken. One API key covers both requests. You can also use it to check DNS records and SSL certificates once a customer connects a domain to a site.</p>
-
-<h2>7. Whoxy</h2>
-<p>Whoxy sells credits that never expire, which suits teams that run a large batch of lookups a few times a year. Each live lookup queries the registry. For a timeline of registrar or nameserver changes, choose the separate WHOIS History API when buying credits.</p>
-
-<h2>How to choose a WHOIS alternative</h2>
+<h2>When to pick a raw WHOIS API vs. RegistryLens</h2>
 <ul>
-<li><strong>Buying a domain?</strong> Use RegistryLens to compare archive dates with DNS. If the domain looks parked today, open an earlier capture in the Wayback Machine to see what the site published.</li>
-<li><strong>Checking a recent change?</strong> Start with ICANN Lookup. If a cached result still lists the old registrar, compare it with the current RDAP record before paying for a history report.</li>
-<li><strong>Replacing an API?</strong> Try a domain from each extension you manage. Check that your application can read the registrar, handle multiple status flags and leave missing dates blank.</li>
+<li><strong>Need bulk raw WHOIS/RDAP fields at rock-bottom cost?</strong> Use <a href="https://www.whoisjson.com/">WhoisJSON</a> (€8/month for 30,000 requests), <a href="https://www.whoxy.com/">Whoxy</a>, or ICANN's free browser lookup. Paying for compliance enrichment when you only need a registrar name wastes money.</li>
+<li><strong>Need to vet a vendor, invoice domain, or counterparty before paying?</strong> Use <a href="/">RegistryLens</a>. One call cross-checks RDAP age/status against Wayback Machine hijack history, BEC lookalikes, EU VIES VAT + Swift IBAN mismatches, GLEIF LEI, and US OFAC + UK FCDO + UN Security Council sanctions, returning a cryptographically signed Ed25519 audit receipt.</li>
+<li><strong>Just checking one domain's age or status in a browser?</strong> Use our free <a href="/domain-age-checker">domain age and expiry checker</a> or <a href="/website-trust-checker">website trust checker</a> with no account required.</li>
 </ul>
+
+<h2>Quick summary of the other six tools</h2>
+<p><strong>ICANN Lookup</strong> queries authoritative RDAP servers directly from your browser for free. <strong>WhoisJSON</strong> is built for cheap, high-volume registration and availability JSON. <strong>Who.is</strong> tracks historical DNS and certificate changes. <strong>Whois.com</strong> handles quick manual domain and IP lookups. <strong>WhoisXML API</strong> supports legacy WHOIS schemas with RDAP fallback. <strong>Whoxy</strong> sells non-expiring prepaid credit packs for periodic bulk runs.</p>
 
 <section class="faq">
 <h2>FAQ</h2>
 <h3>Can I automate ICANN Lookup?</h3>
-<p>ICANN offers a separate <a href="https://www.icann.org/en/contracted-parties/registry-operators/registration-data-access-protocol/information-for-rdap-users-31-08-2018-en">command line RDAP client</a> for scripts. Use it to query registration data directly from a terminal instead of automating the browser form.</p>
+<p>ICANN publishes a separate <a href="https://www.icann.org/en/contracted-parties/registry-operators/registration-data-access-protocol/information-for-rdap-users-31-08-2018-en">command-line RDAP client</a> for scripts rather than scraping the browser UI.</p>
 <h3>Has WHOIS stopped working everywhere?</h3>
-<p>No. On 28 January 2025, <a href="https://www.icann.org/en/contracted-parties/registry-operators/resources/registration-data-access-protocol">ICANN ended the WHOIS requirement</a> for most generic extensions. The exceptions are .com, .name and .post.</p>
-<h3>Can I buy a domain as soon as its expiry date passes?</h3>
-<p>No. The expiry date alone does not establish availability. Check the registration status to see whether the domain is in redemption or <a href="/blog/pending-delete-domains">pending delete</a>, then confirm availability with a registrar.</p>
+<p>No. On 28 January 2025, <a href="https://www.icann.org/en/contracted-parties/registry-operators/resources/registration-data-access-protocol">ICANN ended the WHOIS requirement</a> for most generic extensions (with exceptions including .com, .name, and .post), making RDAP the primary standard.</p>
+<h3>Can I test RegistryLens over MCP without signing up?</h3>
+<p>Yes. Connect any MCP client to <code>https://global-transit-authority.org/mcp</code> for 15 free keyless read-only calls per IP per UTC day, or read the <a href="/blog/pre-payment-vendor-verification-api">Pre-Payment Vendor Verification API guide</a>.</p>
 </section>
-
 <p><a class="btn-link" href="/docs#get-access">Get a free API key</a></p>
 </main>
-<footer><div class="frame footer"><span>RegistryLens, operated by Open Agents</span><span><a href="/terms">Terms</a> · <a href="/privacy">Privacy</a></span></div></footer>
+<footer><div class="frame footer"><span>RegistryLens, operated by Evelaina MB (Open Agents)</span><span><a href="/docs">Docs</a> · <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a></span></div></footer>
 </body>
 </html>

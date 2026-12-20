@@ -3,34 +3,67 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Guides and articles | RegistryLens</title>
-<meta name="description" content="Read about domain lookup, age and registration status.">
+<title>Counterparty KYB &amp; Domain Verification Guides | RegistryLens</title>
+<meta name="description" content="Practical developer guides on pre-payment vendor verification APIs, RDAP domain vetting, expired-domain hijack detection, and ICANN lifecycle status codes.">
 <link rel="canonical" href="https://global-transit-authority.org/guides/index">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="RegistryLens">
+<meta property="og:title" content="Counterparty KYB &amp; Domain Verification Guides">
+<meta property="og:description" content="Guides on pre-payment vendor verification, RDAP lookups, expired-domain hijack detection, and ICANN lifecycle flags.">
+<meta property="og:url" content="https://global-transit-authority.org/guides/index">
+<meta property="og:image" content="https://global-transit-authority.org/og.png">
 <link rel="icon" type="image/svg+xml" href="/logo.svg">
-<link rel="stylesheet" href="/assets/public-tool.css">
+<link rel="stylesheet" href="/assets/public-tool.css?v=20261220d">
+<script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "22c54a82032c4738b618c4e5aa7a111f"}'></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
 <header><div class="frame header">
 <a class="brand" href="/">RegistryLens</a>
-<nav aria-label="Main"><a href="/#pricing">Pricing</a><a href="/docs">Docs</a><a href="/domain-age-checker">Domain age checker</a><a href="/website-trust-checker">Website trust checker</a></nav>
+<nav aria-label="Main"><a href="/#firewall">KYB Firewall</a><a href="/#pricing">Pricing</a><a href="/docs">Docs</a><a href="/domain-age-checker">Domain age</a><a href="/website-trust-checker">Website trust</a></nav>
 </div></header>
 <main id="main" class="article">
-<h1>Guides and articles</h1>
-<p>Read about domain lookup, age and registration status.</p>
+<h1>Counterparty KYB &amp; Domain Verification Guides</h1>
+<p class="lead">Technical guides for finance engineers, AI-agent builders, and domain analysts implementing pre-payment vendor checks, RDAP lifecycle parsing, and hijack detection.</p>
 
-<h2>Articles</h2>
-<ul>
-<li><a href="/blog/aged-domain-checker">Best Aged Domain Checkers Compared</a><br>
-Eight aged domain checkers compared on age and history signals, batch size and price, from expired-domain lists to backlink and archive tools.</li>
-<li><a href="/blog/clienttransferprohibited">What does clientTransferProhibited mean?</a><br>
-Learn how to check for a transfer lock in RDAP and ask your registrar to remove it.</li>
-<li><a href="/blog/pending-delete-domains">Pending Delete Domains: What It Means and How to Check</a><br>
-Check for redemptionPeriod or pendingRestore alongside pendingDelete. If neither appears, the domain is usually in the final stage before the registry deletes it.</li>
-<li><a href="/blog/whois-alternative">WHOIS alternative for domain lookups</a><br>
-Compare free browser lookups and RDAP APIs by features and price.</li>
-</ul>
+<section class="guides-hero" aria-labelledby="flagship-guide">
+  <span class="tag">Flagship Guide</span>
+  <h2 id="flagship-guide"><a href="/blog/pre-payment-vendor-verification-api">Pre-Payment Vendor Verification &amp; KYB API for AI Agents</a></h2>
+  <p>How to combine RDAP age, Wayback hijack detection, BEC lookalikes, EU VIES VAT + Swift IBAN mismatches, GLEIF LEI, and US OFAC + UK FCDO + UN SC sanctions into one deterministic ALLOW/REVIEW/BLOCK gate with Ed25519 signed receipts.</p>
+  <a class="btn-link" href="/blog/pre-payment-vendor-verification-api">Read the KYB API Guide</a>
+</section>
+
+<div class="guides-grid">
+  <article class="guide-card">
+    <div>
+      <h3><a href="/blog/whois-alternative">WHOIS Alternative for RDAP &amp; Counterparty Checks</a></h3>
+      <p>Honest breakdown of when to use free ICANN Lookup or bulk WHOIS APIs versus a full pre-payment counterparty risk and hijack firewall.</p>
+    </div>
+    <a class="read-more" href="/blog/whois-alternative">Read guide &rarr;</a>
+  </article>
+  <article class="guide-card">
+    <div>
+      <h3><a href="/blog/aged-domain-checker">Best Aged Domain Checkers Compared</a></h3>
+      <p>Eight tools compared on RDAP age, Wayback hijack gaps, batch size, and pricing, plus why dropped-and-reregistered domains flag invoice fraud.</p>
+    </div>
+    <a class="read-more" href="/blog/aged-domain-checker">Read guide &rarr;</a>
+  </article>
+  <article class="guide-card">
+    <div>
+      <h3><a href="/blog/pending-delete-domains">Pending Delete Domains: Lifecycle &amp; Risk Signals</a></h3>
+      <p>Full ICANN grace-period table from auto-renew to purge, how to inspect RDAP flags, and why pendingDelete triggers an automatic BLOCK on vendor invoices.</p>
+    </div>
+    <a class="read-more" href="/blog/pending-delete-domains">Read guide &rarr;</a>
+  </article>
+  <article class="guide-card">
+    <div>
+      <h3><a href="/blog/clienttransferprohibited">What Does clientTransferProhibited Mean?</a></h3>
+      <p>How registrar transfer locks protect corporate domains, how to read RFC 8056 RDAP flags, and how to unlock cleanly under ICANN Transfer Policy.</p>
+    </div>
+    <a class="read-more" href="/blog/clienttransferprohibited">Read guide &rarr;</a>
+  </article>
+</div>
 </main>
-<footer><div class="frame footer"><span>RegistryLens, operated by Open Agents</span><span><a href="/terms">Terms</a> · <a href="/privacy">Privacy</a></span></div></footer>
+<footer><div class="frame footer"><span>RegistryLens, operated by Evelaina MB (Open Agents)</span><span><a href="/docs">Docs</a> · <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a></span></div></footer>
 </body>
 </html>

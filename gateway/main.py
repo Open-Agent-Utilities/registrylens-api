@@ -27,7 +27,7 @@ DB_PATH = os.environ.get("RL_DB_PATH", str(BASE_DIR / "data" / "registrylens.db"
 ADMIN_USER = "rladmin"; ADMIN_PASS = os.environ.get("RL_ADMIN_PASS", "")
 UA = {"User-Agent": "Mozilla/5.0 (compatible; RegistryLens/1.0; +https://global-transit-authority.org)"}
 
-app = FastAPI(title="RegistryLens API", version="1.0.0", docs_url=None, redoc_url=None)
+app = FastAPI(title="RegistryLens API", version="2.0.0", docs_url=None, redoc_url=None)
 
 
 async def redoc_html(request: Request) -> HTMLResponse:
@@ -262,6 +262,9 @@ def migrate():
             created_utc TEXT NOT NULL, PRIMARY KEY(owner_key_hash, domain));
         CREATE TABLE IF NOT EXISTS invoices(id INTEGER PRIMARY KEY AUTOINCREMENT, created_utc TEXT,
             source TEXT, external_id TEXT, tier TEXT, email TEXT, payload_json TEXT DEFAULT '{}');
+        CREATE TABLE IF NOT EXISTS owned_known_vendors(
+            owner_key_hash TEXT NOT NULL, domain TEXT NOT NULL, created_utc TEXT NOT NULL,
+            PRIMARY KEY(owner_key_hash, domain));
         """)
         quota_admission.initialize(c)
         stripe_checkout.initialize(c)
@@ -342,7 +345,7 @@ def _selfserve_ip_guard(request, conn_):
 
 # ---- endpoints -------------------------------------------------------------
 @app.get("/health")
-def health(): return ok({"status": "up", "service": "RegistryLens", "version": "1.0.0"})
+def health(): return ok({"status": "up", "service": "RegistryLens", "version": "2.0.0"})
 
 
 def _rest_domain(value):
@@ -454,13 +457,13 @@ async def _create_checkout(tier, request, idempotency_key=None):
 
 @app.get("/pay/{tier}", include_in_schema=False)
 async def pay_confirmation(tier: str):
-    amount = paid_catalog.PRICE_EUROS.get(tier)
+    amount = paid_catalog.price_euros("registrylens", tier)
     if amount is None:
         raise HTTPException(404, detail={"error": "unknown_tier"})
     return checkout_action.confirmation(
         os.environ.get("STRIPE_SECRET_KEY", ""), "registrylens", tier,
         f"RegistryLens {tier.title()}", f"€{amount} per month", "/",
-        terms=paid_catalog.checkout_terms(tier),
+        terms=paid_catalog.checkout_terms(tier, product="registrylens"),
     )
 
 
@@ -468,7 +471,7 @@ async def pay_confirmation(tier: str):
 async def pay_submit(tier: str, request: Request):
     ref, _, _ = await checkout_action.form_intent(
         request, _CHECKOUT_ORIGIN, os.environ.get("STRIPE_SECRET_KEY", ""), "registrylens", tier,
-        terms=paid_catalog.checkout_terms(tier),
+        terms=paid_catalog.checkout_terms(tier, product="registrylens"),
     )
     result = await _create_checkout(tier, request, ref)
     return checkout_action.checkout_redirect(result["data"]["checkout_url"])
@@ -482,7 +485,7 @@ _paid_access = stripe_paid_period.PaidAccess(
 async def thanks(session_id: str = ""):
     return await stripe_checkout.thank_you(_conn, "registrylens", _CHECKOUT_AMOUNTS, "rl_",
         "email", session_id, os.environ.get("STRIPE_SECRET_KEY", ""),
-        '<p>If you already saved your key, keep using it. Contact support@market-insight-global.com for order assistance.</p>', allow_inline=True)
+        '<p>If you already saved your key, keep using it. See /docs#get-access for key and order assistance.</p>', allow_inline=True)
 
 @app.post("/webhooks/stripe")
 async def stripe_webhook(request: Request):
@@ -554,63 +557,222 @@ from _shared_mirror import monthly_quota
 
 
 _MCP_PORT = 8806
-_MCP_NAME, _MCP_VER, _MCP_DESC = ('registry-lens', '1.6.8', 'Domain registration, website trust and evidence comparison, EU VAT and IBAN checks, and OFAC SDN name evidence. Registrar renewal queue.')
+_MCP_NAME, _MCP_VER, _MCP_DESC = (
+    'registry-lens',
+    '2.0.0',
+    'Pre-Payment Counterparty & KYB Firewall for AI agents and finance teams. Verify vendor domains, Wayback hijack history, BEC lookalikes, EU VIES VAT + Swift IBAN mismatches, GLEIF LEI, and US OFAC + UK FCDO + UN SC sanctions with Ed25519 signed audit receipts.',
+)
 
 from _shared_mirror import vat_iban, ofac_sdn, trust_compare
-
 from _shared_mirror import renewal_queue, renewal_rdap
+import counterparty_firewall
+import sanctions_index
+import signing
+
+_BATCH_LIMITS = {"free": 3, "scout": 10, "starter": 10, "builder": 25, "hunter": 25, "pro": 100}
+_PAID_TIERS = {"starter", "builder", "pro", "scout", "hunter"}
+
+
+def _owner_saved_vendors(key_hash: str) -> list[str]:
+    if not key_hash:
+        return []
+    with _conn() as c:
+        rows = c.execute(
+            "SELECT domain FROM owned_known_vendors WHERE owner_key_hash=? ORDER BY domain LIMIT 25",
+            (key_hash,),
+        ).fetchall()
+    return [r["domain"] for r in rows]
+
+
+@app.get("/.well-known/registrylens-signing-key.json", include_in_schema=False)
+def signing_key_doc():
+    return JSONResponse(signing.public_key_document(), headers={"Cache-Control": "public, max-age=3600"})
+
+
+@app.post("/v1/counterparty/verify")
+async def ep_verify_counterparty(request: Request, auth: dict = Depends(auth_dep)):
+    body = await json_object(request, max_bytes=8192)
+    tier = _paid_access.quota_tier(_conn, auth) if hasattr(_paid_access, "quota_tier") else auth.get("tier", "free")
+    mode = "production" if tier in _PAID_TIERS else "trial"
+    saved = _owner_saved_vendors(auth.get("key_hash", ""))
+    try:
+        result = await counterparty_firewall.verify_counterparty(
+            body,
+            rdap_fn=_read_registration,
+            wayback_fn=wayback_history,
+            saved_known_vendors=saved,
+            mode=mode,
+        )
+    except ValueError as err:
+        raise HTTPException(400, detail={"error": "invalid_request", "message": str(err)}) from None
+    request.state.rl_key = auth
+    return ok(result, ruleset_version=signing.RULESET_VERSION, mode=mode)
+
+
+@app.post("/v1/counterparty/verify-batch")
+async def ep_verify_counterparty_batch(request: Request, auth: dict = Depends(auth_dep)):
+    body = await json_object(request, max_bytes=131072)
+    items = body.get("counterparties")
+    if not isinstance(items, list) or not items:
+        raise HTTPException(400, detail={"error": "invalid_request", "message": "counterparties must be a non-empty array."})
+    tier = _paid_access.quota_tier(_conn, auth) if hasattr(_paid_access, "quota_tier") else auth.get("tier", "free")
+    limit = _BATCH_LIMITS.get(tier, 3)
+    if len(items) > limit:
+        raise HTTPException(400, detail={"error": "batch_limit_exceeded", "limit": limit, "tier": tier})
+    mode = "production" if tier in _PAID_TIERS else "trial"
+    saved = _owner_saved_vendors(auth.get("key_hash", ""))
+    sem = asyncio.Semaphore(4)
+
+    async def _one(item):
+        async with sem:
+            try:
+                return await counterparty_firewall.verify_counterparty(
+                    item, rdap_fn=_read_registration, wayback_fn=wayback_history,
+                    saved_known_vendors=saved, mode=mode,
+                )
+            except ValueError as err:
+                return {"error": "invalid_item", "message": str(err)}
+
+    results = await asyncio.gather(*[_one(i) for i in items])
+    request.state.rl_key = auth
+    return ok({"count": len(results), "tier": tier, "batch_limit": limit, "results": results})
+
+
+@app.post("/v1/receipts/verify")
+async def ep_verify_receipt(request: Request):
+    body = await json_object(request, max_bytes=16384)
+    receipt = body.get("receipt", body)
+    pub_b64 = body.get("public_key_b64") if isinstance(body.get("receipt"), dict) else None
+    return ok(signing.verify_receipt(receipt, public_key_b64=pub_b64))
+
+
+@app.post("/v1/sanctions/screen")
+async def ep_sanctions_screen(request: Request, auth: dict = Depends(auth_dep)):
+    body = await json_object(request, max_bytes=2048)
+    raw_name = body.get("name")
+    if not isinstance(raw_name, str) or not 2 <= len(raw_name.strip()) <= 160:
+        raise HTTPException(400, detail={"error": "invalid_name", "message": "Send a name between 2 and 160 characters."})
+    try:
+        result = sanctions_index.screen_name(raw_name.strip())
+    except ValueError as err:
+        raise HTTPException(400, detail={"error": "invalid_name", "message": str(err)}) from None
+    request.state.rl_key = auth
+    return ok(result, lists=["US_OFAC_SDN", "UK_FCDO", "UN_SC"])
+
+
+@app.get("/v1/vendors")
+async def ep_list_vendors(request: Request, auth: dict = Depends(auth_dep)):
+    vendors = _owner_saved_vendors(auth["key_hash"])
+    return ok({"known_vendors": vendors, "count": len(vendors), "max_vendors": 25})
+
+
+@app.post("/v1/vendors")
+async def ep_add_vendor(request: Request, auth: dict = Depends(auth_dep)):
+    body = await json_object(request, max_bytes=2048)
+    try:
+        dom = domain_name(body.get("domain"))
+    except ValueError as err:
+        raise HTTPException(400, detail={"error": "invalid_domain", "message": str(err)}) from None
+    with _LOCK, _conn() as c:
+        existing = c.execute("SELECT COUNT(*) n FROM owned_known_vendors WHERE owner_key_hash=?", (auth["key_hash"],)).fetchone()["n"]
+        if existing >= 25:
+            raise HTTPException(400, detail={"error": "vendor_limit_reached", "max_vendors": 25})
+        c.execute(
+            "INSERT OR IGNORE INTO owned_known_vendors VALUES(?,?,?)",
+            (auth["key_hash"], dom, datetime.now(timezone.utc).isoformat(timespec="seconds")),
+        )
+    return ok({"added": dom, "known_vendors": _owner_saved_vendors(auth["key_hash"])})
+
+
+@app.delete("/v1/vendors/{dom}")
+async def ep_delete_vendor(dom: str, auth: dict = Depends(auth_dep)):
+    try:
+        clean = domain_name(dom)
+    except ValueError:
+        raise HTTPException(400, detail={"error": "invalid_domain"}) from None
+    with _LOCK, _conn() as c:
+        c.execute("DELETE FROM owned_known_vendors WHERE owner_key_hash=? AND domain=?", (auth["key_hash"], clean))
+    return ok({"removed": clean, "known_vendors": _owner_saved_vendors(auth["key_hash"])})
+
+
+_public_counterparty_budget = None
+
+
+@app.post("/api/public/counterparty-check", include_in_schema=False)
+async def ep_public_counterparty_check(request: Request):
+    global _public_counterparty_budget
+    if _public_counterparty_budget is None:
+        _public_counterparty_budget = PublicBudget()
+    client_ip = (
+        request.headers.get("cf-connecting-ip", "").strip()
+        if (request.client and request.client.host in ("127.0.0.1", "::1"))
+        else (request.client.host if request.client else "unknown")
+    )
+    _public_counterparty_budget.spend(client_ip)
+    body = await json_object(request, max_bytes=4096)
+    try:
+        result = await counterparty_firewall.verify_counterparty(
+            body,
+            rdap_fn=_read_public_registration,
+            wayback_fn=wayback_history,
+            saved_known_vendors=[],
+            mode="trial",
+        )
+    except ValueError as err:
+        raise HTTPException(400, detail=str(err)) from None
+    return ok(result, mode="trial", ruleset_version=signing.RULESET_VERSION)
+
+
+_MCP_MANIFEST = json.loads((BASE_DIR / "sdks" / "mcp_manifest.json").read_text())
+_MANIFEST_BY_NAME = {t["name"]: t for t in _MCP_MANIFEST["tools"]}
 
 _MCP_TOOL_TABLE = [
-    {"name": 'rl_lookup', "description": 'RDAP: registrar, dates, age, nameservers', "method": 'GET', "path": '/v1/domains/lookup?d={domain}',
-     "schema": {'type': 'object', 'properties': {'domain': {'type': 'string'}}, 'required': ['domain']}, "body": None},
-    {"name": "rl_renewal_queue", "description": renewal_queue.DESCRIPTION, "method": "POST",
-     "path": "/v1/domains/renewal-queue", "schema": renewal_queue.SCHEMA, "body": True},
-    {"name": 'rl_history', "description": 'First and last archived years and gaps in coverage, based on up to 200 monthly Wayback snapshots.', "method": 'GET', "path": '/v1/domains/history?d={domain}',
-     "schema": {'type': 'object', 'properties': {'domain': {'type': 'string'}}, 'required': ['domain']}, "body": None},
-    {"name": 'rl_score', "description": 'Composite aged-domain score 0-100. DNS data in the score can be up to 30 minutes old.', "method": 'GET', "path": '/v1/domains/score?d={domain}',
-     "schema": {'type': 'object', 'properties': {'domain': {'type': 'string'}}, 'required': ['domain']}, "body": None},
-    {"name": 'rl_score_batch', "description": 'Rank domains best-first (up to 3 on free plans or 25 on paid plans)', "method": 'POST', "path": '/v1/domains/score-batch',
-     "schema": {'type': 'object', 'properties': {'domains': {'type': 'array', 'items': {'type': 'string'}}}, 'required': ['domains']}, "body": {'domains': '{domains}'}},
-    {'name': 'rl_website_trust', 'description': 'Get public registration, archive, DNS and HTTPS certificate evidence for a domain.', 'method': 'POST', 'path': '/v1/trust', 'schema': {'type': 'object', 'required': ['domain'], 'properties': {'domain': {'type': 'string'}}}, 'body': True},
-    {"name":"rl_vat_iban_check","description":vat_iban.DESCRIPTION,"method":"POST",
-     "path":"/v1/entities/vat-iban","schema":vat_iban.SCHEMA,"body":True},
-    {"name":"rl_ofac_name_check","description":ofac_sdn.DESCRIPTION,"method":"POST",
-     "path":"/v1/entities/ofac-sdn","schema":ofac_sdn.SCHEMA,"body":True},
-    {"name":"rl_website_trust_compare","description":trust_compare.DESCRIPTION,"method":"POST",
-     "path":"/v1/trust/compare","schema":trust_compare.SCHEMA,"body":True},
+    {"name": "rl_verify_counterparty", "method": "POST", "path": "/v1/counterparty/verify", "body": True},
+    {"name": "rl_verify_receipt", "method": "POST", "path": "/v1/receipts/verify", "body": True},
+    {"name": "rl_sanctions_check", "method": "POST", "path": "/v1/sanctions/screen", "body": True},
+    {"name": "rl_vat_iban_check", "method": "POST", "path": "/v1/entities/vat-iban", "body": True},
+    {"name": "rl_website_trust", "method": "POST", "path": "/v1/trust", "body": True},
+    {"name": "rl_website_trust_compare", "method": "POST", "path": "/v1/trust/compare", "body": True},
 ]
 
 def _mcp_handler(tool, args, caller_key):
-    props = (tool.get("schema") or {}).get("properties", {})
-    filled = {k: v for k, v in args.items()}
-    for k, spec_ in props.items():
-        if k not in filled and isinstance(spec_, dict) and "default" in spec_:
-            filled[k] = spec_["default"]
+    filled = {k: v for k, v in (args or {}).items()}
     path = format_tool_path(tool["path"], filled)
-    payload = None
-    if tool["name"] == "rl_score_batch":
-        domains = filled.get("domains")
-        if not isinstance(domains, list) or not domains or not all(isinstance(domain, str) for domain in domains):
-            raise ValueError("domains must be a non-empty array of strings")
-        payload = {"domains": domains}
-    elif tool["name"] == "rl_website_trust":
-        payload = {"domain": filled.get("domain")}
-    elif tool["body"] is True:
-        payload = filled
+    payload = filled if tool["body"] is True else None
     out = _proxy(f"http://127.0.0.1:{_MCP_PORT}", path, token=caller_key, payload=payload)
     return out.get("data", out) if isinstance(out, dict) else out
 
-_build_tools = [{"name": t["name"], "description": t["description"], "inputSchema": t["schema"],
-                 "caller_bound": True, "handler": (lambda arguments, caller_key, t=t: _mcp_handler(t, arguments, caller_key))} for t in _MCP_TOOL_TABLE]
-_build_tools.append({
-    "name": "rl_quota_status", "description": monthly_quota.DESCRIPTION, "inputSchema": monthly_quota.SCHEMA,
-    "caller_bound": True,
-    "handler": lambda arguments, caller_key: monthly_quota.receipt(
+def _account_status_handler(arguments, caller_key):
+    rec = monthly_quota.receipt(
         arguments, caller_key, _verified_keys, TIERS,
         effective_tier=lambda key: _paid_access.quota_tier(_conn, key),
-    ),
+    )
+    tier = rec.get("tier", "free")
+    rec["batch_limit"] = _BATCH_LIMITS.get(tier, 3)
+    rec["signed_receipt_mode"] = "production" if tier in _PAID_TIERS else "trial"
+    rec["upgrade_url"] = "https://global-transit-authority.org/#pricing"
+    return rec
+
+_build_tools = []
+for t in _MCP_TOOL_TABLE:
+    spec = _MANIFEST_BY_NAME[t["name"]]
+    _build_tools.append({
+        "name": t["name"],
+        "description": spec["description"],
+        "inputSchema": spec["inputSchema"],
+        "caller_bound": True,
+        "handler": (lambda arguments, caller_key, t=t: _mcp_handler(t, arguments, caller_key)),
+    })
+
+_acct_spec = _MANIFEST_BY_NAME["rl_account_status"]
+_build_tools.append({
+    "name": "rl_account_status",
+    "description": _acct_spec["description"],
+    "inputSchema": _acct_spec["inputSchema"],
+    "caller_bound": True,
+    "handler": _account_status_handler,
 })
-_MCP_MANIFEST = json.loads((BASE_DIR / "sdks" / "mcp_manifest.json").read_text())
+
 _KEY_SIGNUP_HELP = email_signup_help(_MCP_MANIFEST["server"]["auth"]["free_key_signup"])
 _PORTFOLIO_STATS = PortfolioStats(DB_PATH, "registrylens", lookup_key)
 app.include_router(_PORTFOLIO_STATS.router())
@@ -692,7 +854,7 @@ _public_pages["/website-trust-checker"] = {**TRUST_PAGE, "read": _read_trust}
 
 _public_paths = mount_public_utilities(
     app, origin="https://global-transit-authority.org", brand="RegistryLens",
-    contact="support@market-insight-global.com", static=STATIC, pages=_public_pages,
+    contact="support@global-transit-authority.org", static=STATIC, pages=_public_pages,
 )
 
 from _shared_mirror.seo import mount_seo_routes as _msr, audit_pages as _audp

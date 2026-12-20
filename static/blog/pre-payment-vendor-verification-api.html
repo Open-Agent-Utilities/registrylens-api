@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pre-Payment Vendor Verification &amp; KYB API for AI Agents | RegistryLens</title>
+<meta name="description" content="How to gate B2B payouts and AI agent payments with one deterministic API call: RDAP age, Wayback hijack detection, BEC lookalikes, EU VIES VAT + IBAN mismatch, GLEIF LEI, sovereign sanctions, and Ed25519 receipts.">
+<link rel="canonical" href="https://global-transit-authority.org/blog/pre-payment-vendor-verification-api">
+<meta name="robots" content="index,follow">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="RegistryLens">
+<meta property="og:title" content="Pre-Payment Vendor Verification &amp; KYB API for AI Agents">
+<meta property="og:description" content="Gate B2B invoices and automated payouts with deterministic ALLOW, REVIEW, or BLOCK verdicts and Ed25519 signed receipts.">
+<meta property="og:url" content="https://global-transit-authority.org/blog/pre-payment-vendor-verification-api">
+<meta property="og:image" content="https://global-transit-authority.org/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Pre-Payment Vendor Verification &amp; KYB API for AI Agents">
+<meta name="twitter:description" content="Gate B2B invoices and automated payouts with deterministic ALLOW, REVIEW, or BLOCK verdicts and Ed25519 signed receipts.">
+<meta name="twitter:image" content="https://global-transit-authority.org/og.png">
+<link rel="icon" type="image/svg+xml" href="/logo.svg">
+<link rel="stylesheet" href="/assets/public-tool.css?v=20261220d">
+<script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "22c54a82032c4738b618c4e5aa7a111f"}'></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header><div class="frame header">
+<a class="brand" href="/">RegistryLens</a>
+<nav aria-label="Main"><a href="/#firewall">KYB Firewall</a><a href="/#pricing">Pricing</a><a href="/docs">Docs</a><a href="/guides/index">Guides</a><a href="/website-trust-checker">Website trust</a></nav>
+</div></header>
+<main id="main" class="article">
+<h1>Pre-Payment Vendor Verification &amp; KYB API for AI Agents</h1>
+<p class="lead">Before an AP workflow or autonomous AI agent executes a wire, SEPA transfer, or card settlement, checking only a static watchlist misses the three fastest-growing B2B fraud vectors: lookalike invoice domains, hijacked expired domains, and IBAN-to-VAT country diversions. <a href="/">RegistryLens</a> combines all seven checks into one deterministic API and keyless MCP call with an Ed25519 signed audit receipt.</p>
+
+<h2>Why watchlist-only KYB fails automated payouts</h2>
+<p>Traditional KYB platforms were built for human compliance queues onboarding new merchant accounts over days. When an accounts-payable pipeline or AI purchasing agent receives a PDF invoice with updated banking details, four technical signals matter immediately:</p>
+<ul>
+<li><strong>BEC lookalike domains:</strong> An attacker registers <code>stripe-billing.com</code>, a TLD swap (<code>acme.co</code>), or a Cyrillic homoglyph that passes a casual visual check.</li>
+<li><strong>Expired-domain hijacks:</strong> A legitimate vendor lets an old domain lapse; an attacker re-registers it. Comparing RDAP creation date against Wayback Machine archive years exposes the drop immediately.</li>
+<li><strong>IBAN vs. VAT country mismatch:</strong> A German supplier invoice (<code>DE</code> VAT) suddenly asks for payment into an unrelated foreign IBAN. Distinguishing normal SEPA fintech corridors (such as Revolut <code>LT</code> or Wise <code>BE</code>) from blind wire diversion lets teams trigger <code>REVIEW</code> instead of false-blocking or paying blindly.</li>
+<li><strong>Multi-list sovereign sanctions &amp; entity status:</strong> Screening legal names against dated US OFAC SDN, UK FCDO, and UN Security Council lists alongside live GLEIF LEI status catches designated or dissolved counterparties before funds move.</li>
+</ul>
+
+<section class="product-block" aria-labelledby="pb-title">
+<div>
+<h2 id="pb-title">Run a live counterparty check in 2 seconds</h2>
+<p>Try the Pre-Payment Counterparty &amp; KYB Firewall right in your browser with zero signup, or connect your MCP agent for 15 free keyless checks per day.</p>
+<a class="btn-link" href="/#firewall">Open Live KYB Firewall</a>
+</div>
+<div>
+<table class="eps">
+<tbody>
+<tr><th scope="row">POST /v1/counterparty/verify</th><td>Deterministic ALLOW / REVIEW / BLOCK + Ed25519 receipt</td></tr>
+<tr><th scope="row">POST /v1/receipts/verify</th><td>Free cryptographic verification of signed receipts</td></tr>
+<tr><th scope="row">POST /v1/sanctions/screen</th><td>US OFAC SDN + UK FCDO + UN SC (27,122+ entities)</td></tr>
+<tr><th scope="row">POST /mcp</th><td>Keyless Streamable HTTP MCP (15 calls/IP/day free)</td></tr>
+</tbody>
+</table>
+<pre><code>{
+  "verdict": "BLOCK",
+  "risk_score": 100,
+  "reason_codes": [
+    "bec_lookalike_vendor",
+    "iban_invalid",
+    "iban_country_mismatch"
+  ],
+  "signed_receipt": {
+    "alg": "Ed25519",
+    "kid": "rl-ed25519-fcef48019bc9"
+  }
+}</code></pre>
+</div>
+</section>
+
+<h2>Deterministic verdict rubric (no LLM guessing)</h2>
+<p>An AI agent should never improvise payment risk from raw text. RegistryLens evaluates every signal with a versioned, deterministic ruleset (<code>v2.0.0</code>):</p>
+<ul>
+<li><strong>BLOCK:</strong> <code>risk_score &gt;= 70</code>, exact sovereign sanctions match, invalid IBAN mod-97 checksum, RDAP <code>pendingDelete</code> / <code>redemptionPeriod</code> / <code>clientHold</code>, or confirmed BEC lookalike against <code>known_vendors[]</code>.</li>
+<li><strong>REVIEW:</strong> <code>risk_score</code> 30 to 69, reordered-token sanctions candidate, IBAN/VAT country mismatch, Wayback dropped-and-reregistered hijack, or any critical upstream unavailable (<code>vies_unavailable</code>, <code>gleif_unavailable</code>, <code>rdap_unavailable</code>, <code>sanctions_list_stale</code>). RegistryLens never fakes <code>ALLOW</code> when critical sources fail.</li>
+<li><strong>ALLOW:</strong> <code>risk_score &lt; 30</code> and zero critical evidence gaps.</li>
+</ul>
+
+<h2>One-command keyless MCP and cURL setup</h2>
+<p>Connect Claude Code or Cursor directly without waiting for an API key:</p>
+<pre><code>claude mcp add --transport http registrylens https://global-transit-authority.org/mcp</code></pre>
+<p>Or test the Streamable HTTP MCP endpoint straight from your terminal:</p>
+<pre><code>curl -sS https://global-transit-authority.org/mcp \
+  -H "Content-Type: application/json" \
+  --data '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"rl_verify_counterparty","arguments":{"domain":"stripe-billing.com","legal_name":"Stripe Payments Europe","known_vendors":["stripe.com"],"claimed_country":"DE"}}}'</code></pre>
+
+<h2>2026 KYB and pre-payment API comparison</h2>
+<div class="compare">
+<table>
+<caption class="best">Pre-payment counterparty verification APIs compared on pricing, infrastructure signals, and MCP support</caption>
+<thead><tr><th scope="col">Provider</th><th scope="col">Entry Pricing</th><th scope="col">Domain Hijack &amp; BEC</th><th scope="col">VIES VAT + IBAN + LEI</th><th scope="col">Sanctions</th><th scope="col">Signed Receipt &amp; MCP</th></tr></thead>
+<tbody>
+<tr><th scope="row"><a href="/">RegistryLens</a></th><td>Free (15 keyless MCP/day); Starter €39/mo (1,000 checks)</td><td>Yes</td><td>Yes</td><td>US OFAC + UK FCDO + UN SC</td><td>Ed25519 + keyless MCP</td></tr>
+<tr><th scope="row">ComplyAdvantage</th><td>$119/mo monthly ($99/mo annual, 100 entities)</td><td>No</td><td>No</td><td>Global watchlists</td><td>No</td></tr>
+<tr><th scope="row">Sumsub KYB</th><td>$149/mo min ($1.35/check) to $299/mo min</td><td>No</td><td>Registry add-on</td><td>Yes</td><td>No</td></tr>
+<tr><th scope="row">Persona Essential</th><td>$250/mo</td><td>No</td><td>Separate workflow</td><td>Add-on</td><td>No</td></tr>
+<tr><th scope="row">Middesk</th><td>~$10,000+/yr typical median</td><td>No</td><td>US SOS focus</td><td>Add-on</td><td>No</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>Offline Ed25519 audit receipt verification</h2>
+<p>Every check returns a compact <code>signed_receipt</code> anchored to the public Ed25519 key published at <a href="/.well-known/registrylens-signing-key.json"><code>/.well-known/registrylens-signing-key.json</code></a>. Store the receipt alongside each approved invoice so auditors can verify offline that the vendor passed pre-payment checks at the exact timestamp. Full Python and Node.js verification code lives in the <a href="/docs">API docs</a>.</p>
+
+<section class="faq">
+<h2>FAQ</h2>
+<h3>Does RegistryLens replace legal AML or KYC compliance advice?</h3>
+<p>No. RegistryLens produces decision-support technical and public-registry risk signals. All sanctions matches require human compliance review before acting.</p>
+<h3>What happens when EU VIES is down?</h3>
+<p>RegistryLens never silently converts a VIES outage into <code>ALLOW</code>. It records <code>vies_unavailable</code> in <code>evidence_gaps</code> and caps the verdict at <code>REVIEW</code> so your payout pipeline knows to verify manually or retry.</p>
+<h3>How much does production receipt signing cost?</h3>
+<p>Trial Ed25519 receipts are free on the Scout plan (15 keyless MCP calls/day + 30 verified calls/month). Paid plans unlock production Ed25519 receipts and higher batches starting at Starter €39/month (1,000 checks), Builder €99/month (5,000 checks + saved vendor watchlists), and Pro €249/month (25,000 checks).</p>
+</section>
+<p><a class="btn-link" href="/#firewall">Run a live counterparty check</a></p>
+</main>
+<footer><div class="frame footer"><span>RegistryLens, operated by Evelaina MB (Open Agents)</span><span><a href="/docs">Docs</a> · <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a></span></div></footer>
+</body>
+</html>

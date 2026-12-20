@@ -180,6 +180,8 @@
       if (form.dataset.kind === "ct") ctFacts(data);
       if (form.dataset.kind === "trust") trustFacts(data);
       downloadable = comparison ? { ...data, retest: comparison } : data;
+      const bridge = document.querySelector("#kyb-bridge");
+      if (bridge && data.domain) bridge.href = "/?domain=" + encodeURIComponent(data.domain) + "#firewall";
       previous = data;
       status.textContent = "Lookup complete.";
       result.hidden = false;

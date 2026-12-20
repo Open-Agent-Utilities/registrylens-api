@@ -1,4 +1,10 @@
-<!DOCTYPE html><html lang="en"><head>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RegistryLens | Pre-Payment Counterparty &amp; KYB Firewall API + MCP</title>
+<meta name="description" content="Verify vendor domains, Wayback hijack history, BEC lookalikes, EU VIES VAT + Swift IBAN mismatches, GLEIF LEI, and US OFAC + UK FCDO + UN SC sanctions in one API or keyless MCP call with Ed25519 signed receipts.">
 <link rel="canonical" href="https://global-transit-authority.org/">
 <meta property="og:image" content="https://global-transit-authority.org/og.png">
 <meta property="og:image:width" content="1200">
@@ -6,147 +12,676 @@
 <meta property="og:site_name" content="RegistryLens">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://global-transit-authority.org/">
-<meta property="og:title" content="RegistryLens">
-<meta property="og:description" content="RDAP, archived website history, and domain trust evidence via REST and MCP.">
+<meta property="og:title" content="RegistryLens | Pre-Payment Counterparty &amp; KYB Firewall">
+<meta property="og:description" content="Deterministic ALLOW, REVIEW, or BLOCK verdicts with Ed25519 signed audit receipts over REST and keyless Streamable HTTP MCP.">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="RegistryLens">
-<meta name="twitter:description" content="RDAP, archived website history, and domain trust evidence via REST and MCP.">
+<meta name="twitter:title" content="RegistryLens | Pre-Payment Counterparty &amp; KYB Firewall">
+<meta name="twitter:description" content="Verify vendor domains, BEC lookalikes, IBAN/VAT mismatches, GLEIF LEI, and OFAC/UK/UN sanctions before paying an invoice.">
 <meta name="twitter:image" content="https://global-transit-authority.org/og.png">
 <link rel="icon" type="image/png" sizes="64x64" href="/favicon.ico">
 <link rel="icon" type="image/svg+xml" href="/logo.svg">
-<link rel="apple-touch-icon" href="/apple-touch-icon.png"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>RegistryLens | Domain Registration Intelligence</title>
-<meta name="description" content="RDAP, Wayback history, aged-domain scoring. Free tier.">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "22c54a82032c4738b618c4e5aa7a111f"}'></script>
 <style>
-:root{--ink:#101b14;--accent:#0e7a4f;--bg:#f4faf6;--line:#cfe7da}
+:root{
+  --ink:#172325;--muted:#46585a;--brand:#145752;--brand-dark:#0e3f3b;
+  --brand-soft:#e4f1ec;--line:#cbd6d1;--page:#f4f6f0;--paper:#ffffff;
+  --allow-bg:#e6f6ee;--allow-ink:#0b5d3a;--allow-bd:#9ad7ba;
+  --review-bg:#fef6e4;--review-ink:#8a4f00;--review-bd:#f0ca7d;
+  --block-bg:#fdecec;--block-ink:#991b1b;--block-bd:#f1aaaa;
+  --code-bg:#0d1f1b;--code-ink:#c4f1df;
+}
 *{box-sizing:border-box;margin:0;padding:0}
-body{font:16px/1.6 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:var(--ink);background:var(--bg)}
-.wrap{max-width:1040px;margin:0 auto;padding:24px}
-header{border-bottom:1px solid var(--line);padding:16px 0;display:flex;justify-content:space-between}
-.logo{font-weight:700;font-size:19px}
-nav a{margin-left:22px;color:var(--accent);text-decoration:none;font-size:14px}
-h1{font-size:32px;margin:40px 0 12px}
-.sub{color:#315243;font-size:17px;max-width:680px}
-.cta{display:inline-block;background:var(--accent);color:#fff;padding:12px 22px;border-radius:8px;text-decoration:none;font-weight:600;margin-top:20px}
-h2{margin:38px 0 10px;font-size:23px}
-table{width:100%;border-collapse:collapse;font-size:14px;margin:12px 0}
-th,td{padding:9px;border-bottom:1px solid var(--line);text-align:left}
-pre{background:#0c2318;color:#9fe8c5;padding:14px;border-radius:8px;overflow-x:auto;font-size:13px;margin:12px 0}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin:24px 0}
-.card{background:#fff;border:1px solid var(--line);border-radius:10px;padding:18px}
-.card.hl{outline:2px solid var(--accent)}
-.price{font-size:26px;font-weight:700;margin:6px 0}
-ul.feat{list-style:none;font-size:14px;margin-top:10px}
-ul.feat li{padding:3px 0;border-top:1px dashed var(--line)}
-.btn{display:inline-block;padding:8px 14px;border-radius:6px;text-decoration:none;font-size:14px;font-weight:600;background:#dcefe5;color:#0e5138}
-footer{border-top:1px solid var(--line);margin-top:52px;padding:18px 0;color:#5a7566;font-size:13px}
+body{font:16px/1.6 system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:var(--ink);background:var(--page);-webkit-font-smoothing:antialiased}
+a{color:var(--brand);text-underline-offset:3px}
+.wrap{max-width:1100px;margin:0 auto;padding:0 20px}
+header{background:rgba(244,246,240,.95);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:20;backdrop-filter:blur(8px)}
+.nav-row{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:14px 0;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--ink);font-weight:750;font-size:18px;letter-spacing:-.02em}
+.brand-dot{width:11px;height:11px;border-radius:3px;background:var(--brand);display:inline-block}
+nav{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+nav a{text-decoration:none;font-size:14px;font-weight:550;color:var(--muted)}
+nav a:hover{color:var(--brand)}
+.nav-cta{background:var(--brand);color:#fff !important;padding:8px 14px;border-radius:7px;font-weight:650}
+.nav-cta:hover{background:var(--brand-dark)}
 
-.mcp-setup{max-width:100%;margin:1.75rem 0}
-.mcp-setup h2{margin:0 0 .45rem}
-.mcp-setup details{margin:.5rem 0}
-.mcp-setup details p{margin:.4rem 0}
-.mcp-setup summary{cursor:pointer;font-weight:600;min-height:28px}
-.mcp-setup pre,.mcp-call pre{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}
-.mcp-setup pre code,.mcp-call pre code{padding:0;background:transparent;color:inherit}
-.mcp-url{overflow-wrap:anywhere}
-.mcp-compatible{margin-top:.65rem}
-@media (min-width:540px) and (max-width:980px){.pricing-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media (max-width:539px){.pricing-grid{grid-template-columns:minmax(0,1fr)}}
-@media (max-width:640px){header .wrap{flex-wrap:wrap}nav{display:flex;flex-wrap:wrap;gap:4px 18px}nav a{margin-left:0}}
-</style><script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "22c54a82032c4738b618c4e5aa7a111f"}'></script>
-</head><body>
-<header><div class="wrap" style="display:flex;justify-content:space-between;align-items:center;padding:0">
-<div class="logo">🔎 RegistryLens</div>
-<nav><a href="#pricing">Pricing</a><a href="/docs">Docs</a><a href="/guides/index">Guides</a><a href="mailto:support@market-insight-global.com">Contact</a><a href="/domain-age-checker">Domain age &amp; expiry</a><a href="/website-trust-checker">Website trust checker</a></nav>
-</div></header>
+.hero{padding:42px 0 28px}
+.eyebrow{display:inline-flex;align-items:center;gap:8px;font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--brand);background:var(--brand-soft);border:1px solid #b6dacd;padding:5px 11px;border-radius:999px;margin-bottom:14px}
+h1{font-size:clamp(30px,4.5vw,44px);line-height:1.1;letter-spacing:-.035em;max-width:24ch;margin-bottom:14px}
+.lead{font-size:17px;color:var(--muted);max-width:68ch;margin-bottom:22px}
+.hero-meta{display:flex;flex-wrap:wrap;gap:10px 22px;font-size:13.5px;color:var(--muted);margin-bottom:24px}
+.hero-meta span{display:inline-flex;align-items:center;gap:6px}
+.hero-meta strong{color:var(--ink)}
+
+.panel{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:24px;box-shadow:0 12px 30px rgba(20,87,82,.05);margin-bottom:32px}
+.panel-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+.panel-head h2{font-size:21px;letter-spacing:-.02em;margin:0}
+.panel-sub{font-size:14px;color:var(--muted);margin-top:4px}
+
+.presets{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px;align-items:center}
+.presets-label{font-size:12.5px;font-weight:650;color:var(--muted);margin-right:4px}
+.preset-btn{font:600 13px/1.2 inherit;padding:7px 12px;border-radius:999px;border:1px solid var(--line);background:#f9fbf9;color:var(--ink);cursor:pointer;transition:.15s}
+.preset-btn:hover{border-color:var(--brand);background:var(--brand-soft);color:var(--brand-dark)}
+.preset-tag{font-size:11px;font-weight:750;padding:2px 6px;border-radius:4px;margin-left:6px}
+.tag-allow{background:var(--allow-bg);color:var(--allow-ink)}
+.tag-review{background:var(--review-bg);color:var(--review-ink)}
+.tag-block{background:var(--block-bg);color:var(--block-ink)}
+
+.fw-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.field label{display:block;font-size:12.5px;font-weight:650;color:var(--ink);margin-bottom:4px}
+.field label span{font-weight:400;color:var(--muted)}
+.field input{width:100%;height:42px;border:1px solid #9db3ac;border-radius:8px;padding:0 12px;font:14.5px inherit;color:var(--ink);background:#fff}
+.field input:focus{outline:2px solid var(--brand);outline-offset:1px;border-color:var(--brand)}
+.fw-actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:16px}
+.btn-primary{background:var(--brand);color:#fff;border:1px solid var(--brand);border-radius:8px;padding:10px 18px;font:650 14.5px inherit;cursor:pointer;min-height:42px}
+.btn-primary:hover{background:var(--brand-dark)}
+.btn-primary:disabled{opacity:.65;cursor:progress}
+.btn-secondary{background:#fff;color:var(--brand);border:1px solid var(--line);border-radius:8px;padding:9px 14px;font:600 13.5px inherit;cursor:pointer;min-height:42px;text-decoration:none;display:inline-flex;align-items:center}
+.btn-secondary:hover{border-color:var(--brand);background:var(--brand-soft)}
+.status-msg{font-size:13.5px;color:var(--muted)}
+
+.verdict-box{margin-top:20px;border-top:1px solid var(--line);padding-top:20px}
+.verdict-banner{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;padding:16px 18px;border-radius:10px;border:1px solid var(--line)}
+.verdict-banner.v-ALLOW{background:var(--allow-bg);border-color:var(--allow-bd);color:var(--allow-ink)}
+.verdict-banner.v-REVIEW{background:var(--review-bg);border-color:var(--review-bd);color:var(--review-ink)}
+.verdict-banner.v-BLOCK{background:var(--block-bg);border-color:var(--block-bd);color:var(--block-ink)}
+.verdict-pill{font-size:20px;font-weight:800;letter-spacing:.03em}
+.verdict-stats{display:flex;gap:14px;flex-wrap:wrap;font-size:13.5px;font-weight:650}
+.reason-list{margin:14px 0;display:grid;gap:8px}
+.reason-item{padding:10px 12px;border-radius:8px;border:1px solid var(--line);background:#fafcfa;font-size:13.5px;display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+.reason-code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;font-weight:700;color:var(--brand-dark);background:var(--brand-soft);padding:2px 6px;border-radius:4px;white-space:nowrap}
+.checks-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin-top:14px}
+.chk-card{border:1px solid var(--line);border-radius:9px;padding:12px;background:#fff}
+.chk-title{font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+.chk-val{font-size:14.5px;font-weight:700;margin-top:3px;color:var(--ink);overflow-wrap:anywhere}
+.chk-sub{font-size:12.5px;color:var(--muted);margin-top:3px;overflow-wrap:anywhere}
+
+.receipt-bar{margin-top:16px;padding:14px 16px;border-radius:10px;background:#f0f6f3;border:1px solid #b9d7cb;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.receipt-meta{font-size:13px;color:var(--ink)}
+.receipt-meta code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;background:#fff;padding:2px 6px;border-radius:4px;border:1px solid var(--line)}
+.receipt-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.verify-badge{font-size:12.5px;font-weight:700;color:var(--allow-ink)}
+.raw-pre{margin-top:12px;background:var(--code-bg);color:var(--code-ink);padding:14px;border-radius:10px;font:12.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;overflow-x:auto;max-height:360px;white-space:pre-wrap;overflow-wrap:anywhere}
+.disclaimer{margin-top:12px;font-size:12.5px;color:var(--muted)}
+
+section.block{margin:40px 0}
+section.block h2{font-size:25px;letter-spacing:-.025em;margin-bottom:8px}
+section.block .sub{color:var(--muted);font-size:15px;margin-bottom:18px;max-width:68ch}
+
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.tab-btn{font:600 13px inherit;padding:7px 13px;border-radius:7px;border:1px solid var(--line);background:#fff;color:var(--muted);cursor:pointer}
+.tab-btn.active{background:var(--brand);color:#fff;border-color:var(--brand)}
+.code-box{background:var(--code-bg);color:var(--code-ink);padding:16px;border-radius:10px;font:13px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;overflow-x:auto;white-space:pre-wrap;overflow-wrap:anywhere;position:relative}
+.copy-row{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:10px;flex-wrap:wrap;font-size:13.5px;color:var(--muted)}
+
+.table-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:12px;background:var(--paper)}
+table{width:100%;border-collapse:collapse;font-size:14px;min-width:680px}
+th,td{padding:12px 14px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{background:#edf3ef;font-weight:700;color:var(--ink)}
+tr:last-child td{border-bottom:0}
+tr.hl-row td{background:#f1f9f5;font-weight:550}
+
+.pricing-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin-top:18px}
+.tier-card{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:22px 18px;display:flex;flex-direction:column;position:relative}
+.tier-card.featured{border:2px solid var(--brand);box-shadow:0 12px 28px rgba(20,87,82,.09)}
+.tier-badge{position:absolute;top:14px;right:14px;font-size:11px;font-weight:750;text-transform:uppercase;letter-spacing:.04em;background:var(--brand);color:#fff;padding:3px 8px;border-radius:999px}
+.tier-card h3{font-size:18px;margin-bottom:6px}
+.tier-price{font-size:30px;font-weight:800;letter-spacing:-.03em;color:var(--ink)}
+.tier-usd{font-size:12.5px;color:var(--muted);margin-bottom:12px}
+.tier-list{list-style:none;font-size:13.5px;color:var(--muted);margin-bottom:18px;flex:1}
+.tier-list li{padding:6px 0;border-top:1px dashed var(--line)}
+.tier-list strong{color:var(--ink)}
+.tier-btn{display:block;text-align:center;padding:10px 14px;border-radius:8px;text-decoration:none;font-weight:650;font-size:14px;background:var(--brand-soft);color:var(--brand-dark);border:1px solid #b6dacd}
+.tier-btn:hover{background:var(--brand);color:#fff;border-color:var(--brand)}
+.tier-card.featured .tier-btn{background:var(--brand);color:#fff;border-color:var(--brand)}
+.tier-card.featured .tier-btn:hover{background:var(--brand-dark)}
+.pricing-note{margin-top:14px;font-size:13.5px;color:var(--muted)}
+
+footer{border-top:1px solid var(--line);margin-top:56px;padding:26px 0 38px;color:var(--muted);font-size:13.5px}
+.foot-row{display:flex;justify-content:space-between;align-items:flex-start;gap:18px;flex-wrap:wrap}
+.foot-links{display:flex;gap:16px;flex-wrap:wrap;margin-top:8px}
+.badges{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:14px}
+
+@media (max-width:960px){
+  .fw-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .pricing-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (max-width:640px){
+  header{position:static}
+  .fw-grid,.pricing-grid{grid-template-columns:minmax(0,1fr)}
+  nav{gap:10px 14px}
+  .panel{padding:16px}
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap nav-row">
+    <a class="brand" href="/"><span class="brand-dot" aria-hidden="true"></span>RegistryLens</a>
+    <nav aria-label="Main">
+      <a href="#firewall">Live Firewall</a>
+      <a href="#mcp-setup">MCP Setup</a>
+      <a href="#pricing">Pricing</a>
+      <a href="/docs">Docs</a>
+      <a href="/guides/index">Guides</a>
+      <a href="/website-trust-checker">Website Trust</a>
+      <a class="nav-cta" href="/docs#get-access">Free API Key</a>
+    </nav>
+  </div>
+</header>
+
 <main class="wrap">
-<h1>Know a domain's full story before you buy it.</h1>
-<p class="sub">Get registration data (RDAP), sampled Wayback history, DNS posture or an aged-domain score in one call each. DNS checks can be up to 15 minutes old in posture results and up to 30 minutes old in scores. Built for domain investors, expired-domain hunters and SEO teams.</p>
-<p><a class="cta" href="/docs#get-access">Get a free API key</a></p>
-<p class="mcp-compatible">Works with Claude, Cursor and other MCP clients.</p>
+  <section class="hero">
+    <div class="eyebrow">Global Transit Authority Verification Node · v2.0</div>
+    <h1>Verify every vendor before your agent or AP team pays.</h1>
+    <p class="lead">One REST or keyless MCP call screens domain age and lifecycle, Wayback expired-domain hijacks, BEC lookalikes, EU VIES VAT + Swift IBAN mismatches, GLEIF LEI, and US OFAC + UK FCDO + UN Security Council sanctions. Returns a deterministic <strong>ALLOW</strong>, <strong>REVIEW</strong>, or <strong>BLOCK</strong> verdict with an Ed25519 signed audit receipt.</p>
+    <div class="hero-meta">
+      <span><strong>15 free keyless MCP calls/day</strong> (zero signup)</span>
+      <span><strong>27,122 sovereign sanctions records</strong> refreshed daily</span>
+      <span><strong>Ed25519 signed receipts</strong> verifiable offline</span>
+    </div>
+  </section>
 
-<section class="mcp-setup" aria-labelledby="connect-agent">
-  <h2 id="connect-agent">Connect your agent</h2>
-  <p>MCP URL <code class="mcp-url">https://global-transit-authority.org/mcp</code></p>
-  <p>Replace <code>YOUR_KEY</code> with your free API key.</p>
-  <details>
-    <summary>Claude Code</summary>
-    <p>Run this command in your terminal.</p>
-    <pre tabindex="0"><code>claude mcp add --transport http registrylens https://global-transit-authority.org/mcp --header &quot;Authorization: Bearer YOUR_KEY&quot;</code></pre>
-  </details>
-  <details>
-    <summary>Cursor</summary>
-    <p>Add this server to your Cursor <code>mcp.json</code>.</p>
-    <pre tabindex="0"><code>{
-  &quot;mcpServers&quot;: {
-    &quot;registrylens&quot;: {
-      &quot;url&quot;: &quot;https://global-transit-authority.org/mcp&quot;,
-      &quot;headers&quot;: {
-        &quot;Authorization&quot;: &quot;Bearer YOUR_KEY&quot;
-      }
-    }
-  }
-}</code></pre>
-  </details>
-  <details>
-    <summary>Claude Desktop</summary>
-    <p>With Node.js installed, add this server to <code>claude_desktop_config.json</code> and restart Claude Desktop.</p>
-    <pre tabindex="0"><code>{
-  &quot;mcpServers&quot;: {
-    &quot;registrylens&quot;: {
-      &quot;command&quot;: &quot;npx&quot;,
-      &quot;args&quot;: [
-        &quot;-y&quot;,
-        &quot;mcp-remote&quot;,
-        &quot;https://global-transit-authority.org/mcp&quot;,
-        &quot;--header&quot;,
-        &quot;Authorization:${AUTH_HEADER}&quot;
-      ],
-      &quot;env&quot;: {
-        &quot;AUTH_HEADER&quot;: &quot;Bearer YOUR_KEY&quot;
-      }
-    }
-  }
-}</code></pre>
-  </details>
-  
-</section>
+  <section id="firewall" class="panel" aria-labelledby="fw-title">
+    <div class="panel-head">
+      <div>
+        <h2 id="fw-title">Live Pre-Payment Counterparty &amp; KYB Firewall</h2>
+        <p class="panel-sub">Test any vendor domain, legal name, EU VAT, or IBAN right now with zero signup. Every verdict includes a verifiable Ed25519 receipt.</p>
+      </div>
+      <a class="btn-secondary" href="/.well-known/registrylens-signing-key.json">Public Ed25519 Key</a>
+    </div>
 
-<h2>One call per signal</h2>
-<table>
-<tr><th>Endpoint</th><th>Answers</th></tr>
-<tr><td><code>GET /v1/domains/lookup?d=express-coffee.com</code></td><td>Registrar, created/expires dates, domain age, nameservers, status flags</td></tr>
-<tr><td><code>GET /v1/domains/history?d=…</code></td><td>First and last archived years and gaps in coverage, based on up to 200 monthly Wayback snapshots.</td></tr>
-<tr><td><code>GET /v1/domains/posture?d=…</code></td><td>Public address, mail servers, SPF, parking signals (Sedo/Afternic detectors)</td></tr>
-<tr><td><code>GET /v1/domains/score?d=…</code></td><td>Flags and a 0-100 score. The score requires domain age, archive history, public address status and mail status.</td></tr>
-<tr><td><code>POST /v1/domains/score-batch</code></td><td>Rank up to 3 candidates with a free key or 25 on a paid plan.</td></tr>
-</table>
-<h2>Sample response</h2>
-<pre>{
-  "domain": "example-expired.com",
-  "composite_score": 71,
-  "flags": ["aged_5y_plus", "expiring_soon"],
-  "interpretation": "strong candidate",
-  "registrar": "GoDaddy LLC",
-  "days_until_expiry": 12
-}</pre>
-<h2 id="pricing">Pricing</h2><p>All authenticated tiers can save and check manual expiry watches over REST.</p>
-<div class="grid pricing-grid">
-<div class="card"><h3>Scout</h3><div class="price">€0</div>
-<ul class="feat"><li>30 calls/month</li><li>Single lookups</li><li>Score 3 domains/batch</li></ul></div>
-<div class="card"><h3>Starter</h3><div class="price">€9</div><div>per month</div>
-<ul class="feat"><li>200 calls/month</li><li>Score 25/batch</li></ul>
-<a class="btn" href="/pay/starter">Choose Starter</a></div>
-<div class="card hl"><h3>Builder</h3><div class="price">€19</div><div>per month</div>
-<ul class="feat"><li>500 calls/month</li><li>Score 25/batch</li></ul>
-<a class="btn" href="/pay/builder">Choose Builder</a></div>
-<div class="card"><h3>Pro</h3><div class="price">€49</div><div>per month</div>
-<ul class="feat"><li>3,000 calls/month</li><li>Score 25/batch</li></ul>
-<a class="btn" href="/pay/pro">Choose Pro</a></div>
-</div>
-<p>Need more capacity? <a href="mailto:support@market-insight-global.com">Contact us</a>.</p>
-<footer>RegistryLens · operated by Open Agents · support@market-insight-global.com<br>Data from public RDAP registries and the Internet Archive. © 2026 Open Agents <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a><br>
-<a href="https://serverdex.io/server/org-global-transit-authority-registry-lens?utm_source=badge"><img src="https://serverdex.io/brand/badge.svg" alt="RegistryLens listed on Serverdex" width="123" height="40" loading="lazy"></a>
-</footer>
+    <div class="presets" role="group" aria-label="Live verification presets">
+      <span class="presets-label">Try a live scenario:</span>
+      <button type="button" class="preset-btn" data-preset="clean">Clean Vendor (Adyen)<span class="preset-tag tag-allow">ALLOW</span></button>
+      <button type="button" class="preset-btn" data-preset="mismatch">Synthetic BEC IBAN/Country Mismatch<span class="preset-tag tag-review">REVIEW</span></button>
+      <button type="button" class="preset-btn" data-preset="hijack">Synthetic Lookalike Invoice Domain<span class="preset-tag tag-block">BLOCK</span></button>
+    </div>
+
+    <form id="fw-form">
+      <div class="fw-grid">
+        <div class="field">
+          <label for="f-domain">Vendor domain <span>(optional)</span></label>
+          <input id="f-domain" name="domain" placeholder="adyen.com" maxlength="253" autocomplete="off" spellcheck="false">
+        </div>
+        <div class="field">
+          <label for="f-name">Legal entity name <span>(optional)</span></label>
+          <input id="f-name" name="legal_name" placeholder="Adyen N.V." maxlength="160" autocomplete="off">
+        </div>
+        <div class="field">
+          <label for="f-known">Known vendor domain <span>(BEC check)</span></label>
+          <input id="f-known" name="known_vendor" placeholder="stripe.com" maxlength="253" autocomplete="off" spellcheck="false">
+        </div>
+        <div class="field">
+          <label for="f-vat">EU / XI VAT number <span>(optional)</span></label>
+          <input id="f-vat" name="vat" placeholder="DE123456789" maxlength="32" autocomplete="off" spellcheck="false">
+        </div>
+        <div class="field">
+          <label for="f-iban">Beneficiary IBAN <span>(optional)</span></label>
+          <input id="f-iban" name="iban" placeholder="LT123250081111111111" maxlength="42" autocomplete="off" spellcheck="false">
+        </div>
+        <div class="field">
+          <label for="f-country">Expected country <span>(ISO-2)</span></label>
+          <input id="f-country" name="claimed_country" placeholder="DE" maxlength="2" autocomplete="off" spellcheck="false">
+        </div>
+      </div>
+      <div class="fw-actions">
+        <button id="fw-submit" type="submit" class="btn-primary">Run Pre-Payment Check</button>
+        <button id="fw-clear" type="button" class="btn-secondary">Clear</button>
+        <span id="fw-status" class="status-msg" role="status" aria-live="polite"></span>
+      </div>
+    </form>
+
+    <div id="fw-result" class="verdict-box" hidden>
+      <div id="fw-banner" class="verdict-banner">
+        <div id="fw-verdict" class="verdict-pill"></div>
+        <div id="fw-stats" class="verdict-stats"></div>
+      </div>
+      <div id="fw-reasons" class="reason-list"></div>
+      <div id="fw-checks" class="checks-grid"></div>
+      <div id="fw-receipt-bar" class="receipt-bar" hidden>
+        <div class="receipt-meta" id="fw-receipt-meta"></div>
+        <div class="receipt-actions">
+          <button type="button" id="fw-verify-sig" class="btn-secondary">Verify Signature Live</button>
+          <button type="button" id="fw-download" class="btn-secondary">Download Receipt JSON</button>
+          <button type="button" id="fw-toggle-raw" class="btn-secondary">Toggle Raw JSON</button>
+          <span id="fw-verify-status" class="verify-badge"></span>
+        </div>
+      </div>
+      <pre id="fw-raw" class="raw-pre" hidden></pre>
+    </div>
+
+    <p class="disclaimer">Decision-support risk signal only, not legal, AML, or compliance advice; review sanctions hits manually. Synthetic demo presets test real IBAN checksum, country-mismatch, and BEC lookalike rules against live public registries.</p>
+  </section>
+
+  <section id="mcp-setup" class="block">
+    <h2>Zero-Config MCP Setup (Works Immediately Without a Key)</h2>
+    <p class="sub">Connect Claude Code, Cursor, Claude Desktop, or autonomous payment agents directly to <code>https://global-transit-authority.org/mcp</code>. Six read-only verification tools work immediately for up to 15 calls per IP per UTC day before you even create a key.</p>
+    <div class="tabs" role="tablist">
+      <button type="button" class="tab-btn active" data-tab="claude">Claude Code</button>
+      <button type="button" class="tab-btn" data-tab="cursor">Cursor</button>
+      <button type="button" class="tab-btn" data-tab="desktop">Claude Desktop</button>
+      <button type="button" class="tab-btn" data-tab="curl">cURL (Keyless)</button>
+    </div>
+    <pre id="mcp-code" class="code-box"></pre>
+    <div class="copy-row">
+      <span>Includes 7 focused MCP tools: <code>rl_verify_counterparty</code>, <code>rl_verify_receipt</code>, <code>rl_sanctions_check</code>, <code>rl_vat_iban_check</code>, <code>rl_website_trust</code>, <code>rl_website_trust_compare</code>, and <code>rl_account_status</code>.</span>
+      <button type="button" id="mcp-copy" class="btn-secondary">Copy snippet</button>
+    </div>
+  </section>
+
+  <section class="block">
+    <h2>How RegistryLens Compares to Legacy KYB Vendors</h2>
+    <p class="sub">Traditional compliance vendors price for enterprise human review desks and miss domain-hijack and BEC lookalike infrastructure attacks. RegistryLens is built for automated pre-payment gates and AI agents.</p>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Provider</th>
+            <th>Entry Monthly Price</th>
+            <th>Domain Hijack &amp; BEC Lookalike</th>
+            <th>EU VIES + IBAN Mismatch + GLEIF</th>
+            <th>Sovereign Sanctions</th>
+            <th>Ed25519 Receipt &amp; Keyless MCP</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr class="hl-row">
+            <td><strong>RegistryLens</strong></td>
+            <td><strong>€39/mo</strong> (1,000 checks)</td>
+            <td>Yes (RDAP + Wayback + Homoglyph)</td>
+            <td>Yes (VIES + Swift r103 + GLEIF)</td>
+            <td>US OFAC + UK FCDO + UN SC</td>
+            <td>Yes (both included)</td>
+          </tr>
+          <tr>
+            <td>ComplyAdvantage</td>
+            <td>$119/mo monthly ($99/mo annual, 100 entities)</td>
+            <td>No</td>
+            <td>No</td>
+            <td>Yes (global watchlists)</td>
+            <td>No</td>
+          </tr>
+          <tr>
+            <td>Sumsub KYB</td>
+            <td>$149/mo min ($1.35/check) to $299/mo min</td>
+            <td>No</td>
+            <td>Registry add-on</td>
+            <td>Yes</td>
+            <td>No</td>
+          </tr>
+          <tr>
+            <td>Persona Essential</td>
+            <td>$250/mo</td>
+            <td>No</td>
+            <td>Separate workflow</td>
+            <td>Add-on</td>
+            <td>No</td>
+          </tr>
+          <tr>
+            <td>Middesk</td>
+            <td>~$10,000+/yr typical median</td>
+            <td>No</td>
+            <td>US SOS focus</td>
+            <td>Add-on</td>
+            <td>No</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="pricing" class="block">
+    <h2>Transparent Monthly Pricing</h2>
+    <p class="sub">Start immediately with 15 keyless MCP calls/day or a free verified key. Upgrade for production Ed25519 audit receipts, batch screening, and saved vendor watchlists.</p>
+    <div class="pricing-grid">
+      <div class="tier-card">
+        <h3>Scout Free</h3>
+        <div class="tier-price">€0</div>
+        <div class="tier-usd">Forever free · no card needed</div>
+        <ul class="tier-list">
+          <li><strong>15 keyless MCP calls/day</strong> per IP</li>
+          <li><strong>30 verified calls/month</strong></li>
+          <li>Single checks &amp; batch up to 3</li>
+          <li>Trial Ed25519 signed receipts</li>
+        </ul>
+        <a class="tier-btn" href="/docs#get-access">Get Free Key</a>
+      </div>
+      <div class="tier-card">
+        <h3>Starter</h3>
+        <div class="tier-price">€39<span style="font-size:15px;font-weight:500">/mo</span></div>
+        <div class="tier-usd">approx. $42 USD/month</div>
+        <ul class="tier-list">
+          <li><strong>1,000 checks/month</strong></li>
+          <li><strong>Production Ed25519 receipts</strong></li>
+          <li>Batch screening up to <strong>10/call</strong></li>
+          <li>Full OFAC + UK + UN + VIES + GLEIF + Hijack</li>
+        </ul>
+        <a class="tier-btn" href="/pay/starter">Choose Starter</a>
+      </div>
+      <div class="tier-card featured">
+        <span class="tier-badge">Most Popular</span>
+        <h3>Builder</h3>
+        <div class="tier-price">€99<span style="font-size:15px;font-weight:500">/mo</span></div>
+        <div class="tier-usd">approx. $107 USD/month</div>
+        <ul class="tier-list">
+          <li><strong>5,000 checks/month</strong></li>
+          <li><strong>Production Ed25519 receipts</strong></li>
+          <li>Batch screening up to <strong>25/call</strong></li>
+          <li>Saved <code>known_vendors</code> BEC watchlist</li>
+        </ul>
+        <a class="tier-btn" href="/pay/builder">Choose Builder</a>
+      </div>
+      <div class="tier-card">
+        <h3>Pro</h3>
+        <div class="tier-price">€249<span style="font-size:15px;font-weight:500">/mo</span></div>
+        <div class="tier-usd">approx. $270 USD/month</div>
+        <ul class="tier-list">
+          <li><strong>25,000 checks/month</strong></li>
+          <li><strong>Production Ed25519 receipts</strong></li>
+          <li>Batch screening up to <strong>100/call</strong></li>
+          <li>Saved vendor watchlists &amp; priority SLA</li>
+        </ul>
+        <a class="tier-btn" href="/pay/pro">Choose Pro</a>
+      </div>
+    </div>
+    <p class="pricing-note">Need higher volume, custom policy thresholds, or pay-per-call enterprise invoicing? See <a href="/docs#get-access">API documentation</a>. All legacy REST endpoints (<code>/v1/domains/*</code>, <code>/v1/trust*</code>, <code>/v1/entities/*</code>) remain supported on every tier.</p>
+  </section>
 </main>
-</body></html>
+
+<footer>
+  <div class="wrap">
+    <div class="foot-row">
+      <div>
+        <strong>RegistryLens</strong> · Pre-Payment Counterparty &amp; KYB Firewall · Operated by Evelaina MB (Open Agents)<br>
+        Data sourced from official RDAP registries, Internet Archive CDX, Cloudflare DNS, European Commission VIES, Swift IBAN Registry r103, GLEIF, US Treasury OFAC SDN, UK FCDO, and UN Security Council.
+        <div class="foot-links">
+          <a href="/docs">API Docs</a>
+          <a href="/guides/index">Guides</a>
+          <a href="/domain-age-checker">Domain Age Checker</a>
+          <a href="/website-trust-checker">Website Trust Checker</a>
+          <a href="/.well-known/registrylens-signing-key.json">Signing Key</a>
+          <a href="/terms">Terms</a>
+          <a href="/privacy">Privacy</a>
+        </div>
+      </div>
+      <div class="badges">
+        <a href="https://glama.ai/mcp/connectors/org.global-transit-authority/registry-lens" rel="noopener">Listed on Glama</a>
+        <a href="https://serverdex.io/server/org-global-transit-authority-registry-lens?utm_source=badge" rel="noopener"><img src="https://serverdex.io/brand/badge.svg" alt="RegistryLens listed on Serverdex" width="123" height="40" loading="lazy"></a>
+      </div>
+    </div>
+  </div>
+</footer>
+
+<script>
+(() => {
+  const SNIPPETS = {
+    claude: `claude mcp add --transport http registrylens https://global-transit-authority.org/mcp`,
+    cursor: JSON.stringify({
+      mcpServers: {
+        registrylens: {
+          url: "https://global-transit-authority.org/mcp"
+        }
+      }
+    }, null, 2),
+    desktop: JSON.stringify({
+      mcpServers: {
+        registrylens: {
+          command: "npx",
+          args: ["-y", "mcp-remote", "https://global-transit-authority.org/mcp"]
+        }
+      }
+    }, null, 2),
+    curl: `curl -sS https://global-transit-authority.org/mcp \\
+  -H "Content-Type: application/json" \\
+  --data '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"rl_verify_counterparty","arguments":{"domain":"stripe-billing.com","legal_name":"Stripe Payments Europe","known_vendors":["stripe.com"],"claimed_country":"DE"}}}'`
+  };
+
+  const mcpCode = document.getElementById("mcp-code");
+  let activeTab = "claude";
+  function setTab(key) {
+    activeTab = key;
+    mcpCode.textContent = SNIPPETS[key];
+    document.querySelectorAll(".tab-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === key));
+  }
+  document.querySelectorAll(".tab-btn").forEach(b => b.addEventListener("click", () => setTab(b.dataset.tab)));
+  setTab("claude");
+
+  document.getElementById("mcp-copy").addEventListener("click", async (e) => {
+    try {
+      await navigator.clipboard.writeText(SNIPPETS[activeTab]);
+      e.target.textContent = "Copied";
+      setTimeout(() => { e.target.textContent = "Copy snippet"; }, 1600);
+    } catch (_) {}
+  });
+
+  const PRESETS = {
+    clean: {
+      domain: "adyen.com",
+      legal_name: "Adyen N.V.",
+      known_vendor: "adyen.com",
+      vat: "",
+      iban: "",
+      claimed_country: ""
+    },
+    mismatch: {
+      domain: "cloudflare.com",
+      legal_name: "Cloudflare, Inc.",
+      known_vendor: "cloudflare.com",
+      vat: "",
+      iban: "LT263250081111111111",
+      claimed_country: "DE"
+    },
+    hijack: {
+      domain: "stripe-billing.com",
+      legal_name: "Stripe Payments Europe",
+      known_vendor: "stripe.com",
+      vat: "",
+      iban: "GB83WEST12345698765432",
+      claimed_country: "DE"
+    }
+  };
+
+  const form = document.getElementById("fw-form");
+  const fields = {
+    domain: document.getElementById("f-domain"),
+    legal_name: document.getElementById("f-name"),
+    known_vendor: document.getElementById("f-known"),
+    vat: document.getElementById("f-vat"),
+    iban: document.getElementById("f-iban"),
+    claimed_country: document.getElementById("f-country"),
+  };
+  const submitBtn = document.getElementById("fw-submit");
+  const statusEl = document.getElementById("fw-status");
+  const resultBox = document.getElementById("fw-result");
+  const banner = document.getElementById("fw-banner");
+  const verdictEl = document.getElementById("fw-verdict");
+  const statsEl = document.getElementById("fw-stats");
+  const reasonsEl = document.getElementById("fw-reasons");
+  const checksEl = document.getElementById("fw-checks");
+  const receiptBar = document.getElementById("fw-receipt-bar");
+  const receiptMeta = document.getElementById("fw-receipt-meta");
+  const verifyStatus = document.getElementById("fw-verify-status");
+  const rawEl = document.getElementById("fw-raw");
+
+  let lastPayload = null;
+
+  function el(tag, text, cls) {
+    const n = document.createElement(tag);
+    if (text !== undefined && text !== null) n.textContent = String(text);
+    if (cls) n.className = cls;
+    return n;
+  }
+
+  function addCard(title, value, sub) {
+    const c = el("div", "", "chk-card");
+    c.append(el("div", title, "chk-title"), el("div", value, "chk-val"));
+    if (sub) c.append(el("div", sub, "chk-sub"));
+    checksEl.append(c);
+  }
+
+  function renderResult(data) {
+    lastPayload = data;
+    banner.className = "verdict-banner v-" + (data.verdict || "REVIEW");
+    verdictEl.textContent = "VERDICT: " + data.verdict;
+    statsEl.textContent = `Risk Score: ${data.risk_score}/100 · Confidence: ${data.confidence} · Ruleset v${data.ruleset_version}`;
+
+    reasonsEl.replaceChildren();
+    if (data.reasons && data.reasons.length) {
+      for (const r of data.reasons) {
+        const row = el("div", "", "reason-item");
+        row.append(el("div", r.detail), el("span", `${r.code} (+${r.points})`, "reason-code"));
+        reasonsEl.append(row);
+      }
+    } else {
+      const row = el("div", "", "reason-item");
+      row.append(el("div", "No risk flags triggered across the checked sources."), el("span", "clean_pass", "reason-code"));
+      reasonsEl.append(row);
+    }
+    if (data.evidence_gaps && data.evidence_gaps.length) {
+      const row = el("div", "", "reason-item");
+      row.append(el("div", "Partial upstream coverage: " + data.evidence_gaps.join(", ") + "."), el("span", "evidence_gap", "reason-code"));
+      reasonsEl.append(row);
+    }
+
+    checksEl.replaceChildren();
+    const ch = data.checks || {};
+    if (ch.rdap) {
+      const age = ch.rdap.age_days != null ? `${ch.rdap.age_days.toLocaleString()} days old` : "age unknown";
+      addCard("RDAP Registration", ch.rdap.registration_status || "unknown", `${ch.rdap.registrar || "Registrar n/a"} · ${age}`);
+    }
+    if (ch.dns_tls && !ch.dns_tls.error) {
+      const tlsStat = (ch.dns_tls.tls || {}).status || "unknown";
+      addCard("DNS / DMARC / TLS", `TLS: ${tlsStat}`, `SPF: ${ch.dns_tls.has_spf ? "yes" : "no"} · DMARC: ${ch.dns_tls.dmarc_policy}`);
+    }
+    if (ch.wayback_hijack && ch.wayback_hijack.status !== "not_checked") {
+      addCard("Wayback Hijack", ch.wayback_hijack.status.replaceAll("_", " "),
+        ch.wayback_hijack.earliest_archive_year ? `Archived since ${ch.wayback_hijack.earliest_archive_year}` : "Archive continuity check");
+    }
+    if (ch.bec_lookalike && ch.bec_lookalike.status !== "not_checked") {
+      const top = (ch.bec_lookalike.matches || [])[0];
+      addCard("BEC Lookalike", ch.bec_lookalike.status.replaceAll("_", " "),
+        top ? `Mimics ${top.known_vendor} (${top.attack_type})` : `Checked vs ${ch.bec_lookalike.known_vendor_count} vendor(s)`);
+    }
+    if (ch.iban) {
+      addCard("Swift IBAN r103", ch.iban.status.replaceAll("_", " "),
+        ch.iban.sepa_fintech_corridor || (ch.iban.country ? `Country: ${ch.iban.country}` : "Offline mod-97 check"));
+    }
+    if (ch.vat) {
+      addCard("EU VIES VAT", ch.vat.status.replaceAll("_", " "),
+        ch.vat.registered_name || (ch.vat.country ? `Country: ${ch.vat.country}` : "Live VIES lookup"));
+    }
+    if (ch.gleif_lei && ch.gleif_lei.status !== "not_checked") {
+      addCard("GLEIF LEI", ch.gleif_lei.status.replaceAll("_", " "),
+        ch.gleif_lei.legal_name ? `${ch.gleif_lei.legal_name} (${ch.gleif_lei.entity_status || ""})` : "Legal entity index");
+    }
+    if (ch.sanctions) {
+      const n = (ch.sanctions.lists_checked || []).length;
+      addCard("Sovereign Sanctions", ch.sanctions.status.replaceAll("_", " "),
+        `${n} lists screened (US OFAC, UK FCDO, UN SC) · ${ch.sanctions.match_count || 0} candidate(s)`);
+    }
+
+    verifyStatus.textContent = "";
+    if (data.signed_receipt) {
+      const rcpt = data.signed_receipt;
+      receiptBar.hidden = false;
+      receiptMeta.innerHTML = `<strong>Ed25519 Signed Receipt</strong> (<code>${rcpt.receipt_id}</code> · mode: <code>${rcpt.mode}</code> · kid: <code>${rcpt.kid}</code>)`;
+    } else {
+      receiptBar.hidden = true;
+    }
+
+    rawEl.textContent = JSON.stringify(data, null, 2);
+    rawEl.hidden = true;
+    resultBox.hidden = false;
+  }
+
+  async function runCheck() {
+    const payload = { include_signature: true };
+    if (fields.domain.value.trim()) payload.domain = fields.domain.value.trim();
+    if (fields.legal_name.value.trim()) payload.legal_name = fields.legal_name.value.trim();
+    if (fields.vat.value.trim()) payload.vat = fields.vat.value.trim();
+    if (fields.iban.value.trim()) payload.iban = fields.iban.value.trim();
+    if (fields.claimed_country.value.trim()) payload.claimed_country = fields.claimed_country.value.trim().toUpperCase();
+    if (fields.known_vendor.value.trim()) {
+      payload.known_vendors = fields.known_vendor.value.split(",").map(s => s.trim()).filter(Boolean);
+    }
+
+    submitBtn.disabled = true;
+    statusEl.textContent = "Running parallel RDAP, DNS/TLS, Wayback, VIES/IBAN, GLEIF, and 3-list sanctions checks...";
+    try {
+      const r = await fetch("/api/public/counterparty-check", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const json = await r.json();
+      if (!r.ok) {
+        throw new Error(typeof json.detail === "string" ? json.detail : (json.detail?.message || "Check failed. Verify inputs and retry."));
+      }
+      renderResult(json.data);
+      statusEl.textContent = "Verification complete.";
+    } catch (err) {
+      statusEl.textContent = err.message || "Request failed.";
+    } finally {
+      submitBtn.disabled = false;
+    }
+  }
+
+  form.addEventListener("submit", (e) => { e.preventDefault(); runCheck(); });
+  document.getElementById("fw-clear").addEventListener("click", () => {
+    Object.values(fields).forEach(i => { i.value = ""; });
+    resultBox.hidden = true;
+    statusEl.textContent = "";
+  });
+
+  document.querySelectorAll(".preset-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const p = PRESETS[btn.dataset.preset];
+      if (!p) return;
+      Object.entries(p).forEach(([k, v]) => { if (fields[k]) fields[k].value = v; });
+      runCheck();
+    });
+  });
+
+  document.getElementById("fw-verify-sig").addEventListener("click", async () => {
+    if (!lastPayload?.signed_receipt) return;
+    verifyStatus.textContent = "Verifying...";
+    try {
+      const r = await fetch("/v1/receipts/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ receipt: lastPayload.signed_receipt }),
+      });
+      const j = await r.json();
+      verifyStatus.textContent = j.data?.valid ? "Signature Verified (Ed25519 OK)" : ("Invalid: " + (j.data?.reason || "failed"));
+    } catch (_) {
+      verifyStatus.textContent = "Verification error";
+    }
+  });
+
+  document.getElementById("fw-download").addEventListener("click", () => {
+    if (!lastPayload) return;
+    const blob = new Blob([JSON.stringify(lastPayload, null, 2) + "\n"], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `registrylens-receipt-${lastPayload.signed_receipt?.receipt_id || "check"}.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 2500);
+  });
+
+  document.getElementById("fw-toggle-raw").addEventListener("click", () => {
+    rawEl.hidden = !rawEl.hidden;
+  });
+
+  // Pre-fill domain if arriving via bridge CTA from /website-trust-checker or /domain-age-checker
+  const params = new URLSearchParams(window.location.search);
+  const preDom = params.get("domain");
+  if (preDom) {
+    fields.domain.value = preDom;
+    runCheck();
+  }
+})();
+</script>
+</body>
+</html>

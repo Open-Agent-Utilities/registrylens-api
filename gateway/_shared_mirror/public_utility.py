@@ -155,9 +155,9 @@ def mount_public_utilities(app, *, origin, brand, contact, static, pages):
 <link rel="stylesheet" href="{stylesheet_url}">{script_tag if script else ''}
 <script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{{"token": "22c54a82032c4738b618c4e5aa7a111f"}}'></script>
 </head><body><a class="skip" href="#main">Skip to content</a>
-<header><div class="frame header"><a class="brand" href="/">{h(brand)}</a><nav aria-label="Primary">{tools}<a href="/docs">API docs</a></nav></div></header>
+<header><div class="frame header"><a class="brand" href="/">{h(brand)}</a><nav aria-label="Primary"><a href="/#firewall">KYB Firewall</a>{tools}<a href="/guides/index">Guides</a><a href="/docs">API docs</a></nav></div></header>
 <main id="main" class="frame">{body}</main>
-<footer><div class="frame footer"><a href="/">Open Agents · {h(brand)}</a><nav aria-label="Footer"><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="mailto:{h(contact)}">Contact</a></nav></div></footer>
+<footer><div class="frame footer"><a href="/">Open Agents · {h(brand)}</a><nav aria-label="Footer"><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/docs#get-access">API Access</a></nav></div></footer>
 </body></html>'''
         return HTMLResponse(markup, headers={
             "Content-Security-Policy": "default-src 'none'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self'; connect-src 'self' https://cloudflareinsights.com; img-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
@@ -210,7 +210,7 @@ def mount_public_utilities(app, *, origin, brand, contact, static, pages):
 <p id="status" role="status" aria-live="polite"></p>
 <noscript><p>Enable JavaScript to run this checker, or use the API or MCP endpoint.</p></noscript>
 <section id="results" aria-labelledby="result-title" tabindex="-1" hidden>
-<div class="result-head"><h2 id="result-title">Results</h2><button class="secondary" id="export" type="button">Download JSON</button></div><div id="output"></div>
+<div class="result-head"><h2 id="result-title">Results</h2><div class="actions"><a class="bridge-cta" id="kyb-bridge" href="/#firewall">Run full Pre-Payment KYB check</a><button class="secondary" id="export" type="button">Download JSON</button></div></div><div id="output"></div>
 </section>
 </section>
 <section class="method"><h2>How it works</h2>{details}{tools}</section>'''

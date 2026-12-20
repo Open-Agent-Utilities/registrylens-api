@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>What does clientTransferProhibited mean? | RegistryLens</title>
-<meta name="description" content="clientTransferProhibited means your registrar has locked domain transfers. Learn how to check the status in RDAP and ask your registrar to remove the lock.">
+<meta name="description" content="clientTransferProhibited means your registrar has locked domain transfers. Learn how to check the status in RDAP, remove the lock, and read transfer status during domain vetting.">
 <link rel="canonical" href="https://global-transit-authority.org/blog/clienttransferprohibited">
 <meta name="robots" content="index,follow">
 <meta property="og:type" content="article">
@@ -20,92 +20,73 @@
 <meta name="twitter:description" content="clientTransferProhibited means your registrar has locked domain transfers. Learn how to check the status in RDAP and ask your registrar to remove the lock.">
 <meta name="twitter:image" content="https://global-transit-authority.org/og.png">
 <link rel="icon" type="image/svg+xml" href="/logo.svg">
-<link rel="stylesheet" href="/assets/public-tool.css">
+<link rel="stylesheet" href="/assets/public-tool.css?v=20261220d">
+<script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "22c54a82032c4738b618c4e5aa7a111f"}'></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
 <header><div class="frame header">
 <a class="brand" href="/">RegistryLens</a>
-<nav aria-label="Main"><a href="/#pricing">Pricing</a><a href="/docs">Docs</a><a href="/domain-age-checker">Domain age checker</a><a href="/website-trust-checker">Website trust checker</a></nav>
+<nav aria-label="Main"><a href="/#firewall">KYB Firewall</a><a href="/#pricing">Pricing</a><a href="/docs">Docs</a><a href="/guides/index">Guides</a><a href="/domain-age-checker">Domain age</a></nav>
 </div></header>
 <main id="main" class="article">
 <h1>What does clientTransfer<wbr>Prohibited mean?</h1>
-<p class="lead">clientTransferProhibited means your registrar has locked your domain so the registry will reject requests to move it to another registrar. Leave the lock on unless you plan to transfer the domain. When you're ready to move, ask your current registrar to unlock it.</p>
+<p class="lead">clientTransferProhibited means your registrar has locked your domain so the registry will reject requests to move it to another registrar. Leave the lock on unless you plan to transfer the domain; it protects legitimate corporate domains against unauthorized registrar hijacking.</p>
 
 <h2>Why your domain has a transfer lock</h2>
-<p>Your registrar manages your domain registration. The registry maintains the records for your domain extension. The <a href="https://www.icann.org/resources/pages/epp-status-codes-2014-06-16-en">prefix <strong>client</strong></a> tells you the registrar set the lock.</p>
-<p>Some registrars turn it on at registration to help prevent unauthorized transfers. The code alone doesn't tell you why the lock is there or when it will end.</p>
-<p>The lock doesn't suspend DNS or indicate a transfer attempt. A separate status, <strong>pendingTransfer</strong>, means a transfer is in progress. If you didn't request it, contact your registrar immediately to stop it.</p>
+<p>Your registrar manages your domain registration while the registry maintains the records for your top-level domain. The <a href="https://www.icann.org/resources/pages/epp-status-codes-2014-06-16-en">prefix <strong>client</strong></a> tells you the registrar set the lock.</p>
+<p>Most registrars enable it by default at registration to prevent unauthorized transfers. The lock does not suspend DNS, email, or your website. A separate status, <strong>pendingTransfer</strong>, indicates a transfer is actively in progress; if you did not authorize it, contact your registrar immediately.</p>
 
 <section class="product-block" aria-labelledby="pb-title">
 <div>
-<h2 id="pb-title">Check a domain's registration, archive history and DNS before you buy it</h2>
-<p>RegistryLens returns RDAP registration data, sampled Wayback Machine history, DNS checks and an aged-domain score, one API call each.</p>
-<a class="btn-link" href="/">See RegistryLens</a>
+<h2 id="pb-title">Inspect RDAP status flags and counterparty risk together</h2>
+<p>Healthy corporate domains usually carry <code>client transfer prohibited</code>. In contrast, <code>client hold</code>, <code>redemption period</code>, or <code>pending delete</code> on a vendor domain triggers an automatic <code>BLOCK</code> in RegistryLens.</p>
+<a class="btn-link" href="/#firewall">Run Live KYB Check</a>
 </div>
 <div>
 <table class="eps">
 <tbody>
-<tr><th scope="row">/v1/domains/lookup</th><td>Registrar, dates, domain age</td></tr>
-<tr><th scope="row">/v1/domains/history</th><td>Years with archived captures, gaps</td></tr>
-<tr><th scope="row">/v1/domains/posture</th><td>Public address, mail servers, SPF, parking signals</td></tr>
-<tr><th scope="row">/v1/domains/score</th><td>Score from 0 to 100 when all the evidence is available</td></tr>
+<tr><th scope="row">/domain-age-checker</th><td>Free zero-signup RDAP status &amp; age lookup</td></tr>
+<tr><th scope="row">/v1/counterparty/verify</th><td>Full vendor domain, hijack, VAT/IBAN &amp; sanctions gate</td></tr>
+<tr><th scope="row">/v1/domains/lookup</th><td>Direct RDAP registrar, dates, and status flags</td></tr>
+<tr><th scope="row">/mcp</th><td>15 free keyless MCP calls/day for AI agents</td></tr>
 </tbody>
 </table>
-<pre><code>{
-  "domain": "example-expired.com",
-  "composite_score": 71,
-  "flags": ["aged_5y_plus", "expiring_soon"],
-  "interpretation": "strong candidate",
-  "registrar": "GoDaddy LLC",
-  "days_until_expiry": 12
-}</code></pre>
 </div>
 </section>
 
 <h2>How to check clientTransferProhibited in WHOIS and RDAP</h2>
-<p>A WHOIS record may show the Extensible Provisioning Protocol (EPP) code <strong>clientTransferProhibited</strong>. The Registration Data Access Protocol (RDAP) spells it <strong>client transfer prohibited</strong>. Both describe the same lock, as <a href="https://www.rfc-editor.org/rfc/rfc8056.html">section 2 of RFC 8056</a> shows.</p>
-<p>If your registrar offers a WHOIS lookup, enter your domain and look for the <a href="https://www.icann.org/resources/pages/epp-status-codes-2014-06-16-en">EPP status codes</a> in the results. You can also compare <a href="/blog/whois-alternative">WHOIS alternatives</a> or check the record with the <a href="/docs">RegistryLens API</a>.</p>
+<p>A legacy WHOIS record displays the Extensible Provisioning Protocol (EPP) code <strong>clientTransferProhibited</strong>. RDAP formats the same lock in lowercase words: <strong>client transfer prohibited</strong> (<a href="https://www.rfc-editor.org/rfc/rfc8056.html">RFC 8056 section 2</a>).</p>
 <ol>
-<li>Send <code>GET /v1/domains/lookup?d=example.com</code> to <code>https://global-transit-authority.org</code>. Replace <code>example.com</code> with your domain and send your API key as a Bearer token in the <code>Authorization</code> header.</li>
-<li>Find your current registrar in the response.</li>
-<li>Check <code>data.status_flags</code> for transfer restrictions. RegistryLens returns up to eight statuses. If you see no transfer restriction, check the full status list in the registry's RDAP record before assuming the lock is off. If you see both <strong>client transfer prohibited</strong> and <strong>server transfer prohibited</strong>, removing the first will still leave the second in place.</li>
+<li>Run a free lookup in the <a href="/domain-age-checker">domain age checker</a>, compare <a href="/blog/whois-alternative">WHOIS alternatives</a>, or call <code>GET /v1/domains/lookup?d=example.com</code> with your Bearer key.</li>
+<li>Read <code>data.status_flags</code> for transfer restrictions.</li>
+<li>If both <strong>client transfer prohibited</strong> and <strong>server transfer prohibited</strong> appear, unlocking the registrar flag still leaves the registry lock active.</li>
 </ol>
 
 <h2>How to remove clientTransferProhibited</h2>
-<p>These steps and deadlines apply to generic top-level domains covered by ICANN's Transfer Policy. If you have a country-code domain, check your extension's transfer rules with your registrar first.</p>
+<p>These deadlines apply to generic top-level domains governed by ICANN's Transfer Policy (country-code TLDs follow local registry rules):</p>
 <ol>
-<li><strong>Unlock the domain.</strong> Sign in to your current registrar and use its transfer lock control if available. Otherwise, ask the registrar to remove clientTransferProhibited for the specific domain.</li>
-<li><strong>Get your AuthInfo code.</strong> Generate it in your registrar account if you can. Otherwise, request it directly from the registrar. Under <a href="https://www.icann.org/resources/pages/name-holder-faqs-2017-10-10-en">ICANN's transfer guidance</a>, the registrar must provide the code within five calendar days of your request.</li>
-<li><strong>Check the status again.</strong> <a href="/">RegistryLens</a> can cache registration data for 15 minutes. Check <code>data.observed_at</code> and wait for an observation made after the registrar removed the lock, or check the registry's RDAP record directly. If a fresh record still shows the lock, contact your registrar.</li>
-<li><strong>Start the transfer with your new registrar.</strong> Keep the code private and enter it only in the new registrar's transfer process. Never put it in a domain lookup.</li>
+<li><strong>Unlock the domain:</strong> Sign in to your current registrar and toggle off the transfer lock, or request removal from registrar support.</li>
+<li><strong>Get your AuthInfo code:</strong> Under <a href="https://www.icann.org/resources/pages/name-holder-faqs-2017-10-10-en">ICANN's transfer guidance</a>, the registrar must supply the code within five calendar days of your request.</li>
+<li><strong>Re-check RDAP status:</strong> Verify the lock is cleared before initiating the transfer (RegistryLens caches RDAP lookups for up to 15 minutes; check <code>observed_at</code>).</li>
+<li><strong>Initiate at your new registrar:</strong> Keep your AuthInfo code private and never paste it into public lookup tools.</li>
 </ol>
-<p>For an ordinary transfer lock, <a href="https://www.icann.org/en/contracted-parties/accredited-registrars/resources/domain-name-transfers/policy">section 5.1 of ICANN's Transfer Policy</a> requires the registrar to remove it within five calendar days of the registered holder's initial request if self-service removal is unavailable. This rule excludes locks imposed after a Change of Registrant under section II.C.2.</p>
-<p>Section 3.7.4 covers locks based on your express objection to transfers. Within five calendar days of the authorized holder's request, the registrar must lift that lock or provide a reasonably accessible way to remove it.</p>
+<p>Under <a href="https://www.icann.org/en/contracted-parties/accredited-registrars/resources/domain-name-transfers/policy">section 5.1 of ICANN's Transfer Policy</a>, registrars must remove an ordinary transfer lock within five calendar days of an authorized holder's request unless a Change of Registrant lock applies.</p>
 
 <h2>Why a domain transfer can still be rejected</h2>
-<p><strong>serverTransferProhibited</strong> means the registry imposed a transfer lock. Ask your registrar to work with the registry to resolve it.</p>
-<p>Unlocking a domain doesn't shorten a waiting period. Check which of these <a href="https://www.icann.org/en/contracted-parties/accredited-registrars/resources/domain-name-transfers/policy">60-day transfer restrictions</a> applies.</p>
-<ul>
-<li><strong>Initial registration.</strong> Use the <a href="/domain-age-checker">domain age checker</a> to find the creation date. The registrar may deny a transfer within the first 60 days.</li>
-<li><strong>Last registrar transfer.</strong> The registrar may also deny another move within 60 days of the last one, even for a domain registered years ago.</li>
-<li><strong>Change of Registrant.</strong> A change to the holder's name, organization or email address can trigger a separate 60-day lock. If your registrar offers an opt-out, you must choose it before requesting the change. Consider completing the transfer first.</li>
-</ul>
-<p>If a transfer fails, ask your registrar for the specific reason and the earliest date you can try again.</p>
+<p><strong>serverTransferProhibited</strong> is imposed by the registry, not the registrar. In addition, unlocking a domain does not bypass ICANN's 60-day transfer locks after initial registration, a recent registrar transfer, or a Change of Registrant without opt-out.</p>
 
 <section class="faq">
 <h2>FAQ</h2>
 <h3>Does clientTransferProhibited affect my website or email?</h3>
-<p>No. If both stop working, check for <a href="https://www.rfc-editor.org/rfc/rfc8056.html">clientHold or serverHold</a>. Either status prevents the registry from publishing the DNS delegation that points to your nameservers.</p>
-<h3>What does clientRenewProhibited mean for my domain?</h3>
-<p>Your registrar has instructed the registry to <a href="https://www.icann.org/resources/pages/epp-status-codes-2014-06-16-en">reject renewal requests</a>. Contact the registrar promptly to find out why and how to renew before the domain expires.</p>
-<h3>Do I have to unlock my domain to change web hosts?</h3>
-<p>You can usually keep your registrar and the transfer lock. Ask your new host whether you need to <a href="https://www.icann.org/resources/pages/name-holder-faqs-2017-10-10-en">change nameservers or update the hosting IP address</a>.</p>
-<h3>Does an authorization code remove the transfer lock?</h3>
-<p>The AuthInfo code helps identify the domain holder and cannot override an active transfer lock. Check whether your registrar lifts the lock automatically when you request the code or requires a separate step.</p>
+<p>No. If both go offline, check for <code>clientHold</code> or <code>serverHold</code>, which remove DNS delegation from the registry.</p>
+<h3>What does clientRenewProhibited mean?</h3>
+<p>Your registrar has instructed the registry to reject renewal requests. Contact the registrar promptly before the domain enters redemption or <a href="/blog/pending-delete-domains">pending delete</a>.</p>
+<h3>Does an AuthInfo code override a transfer lock?</h3>
+<p>No. The lock must be removed before the registry will accept a transfer request using the authorization code.</p>
 </section>
-<p><a class="btn-link" href="/docs#get-access">Get a free API key</a></p>
+<p><a class="btn-link" href="/domain-age-checker">Check a domain's RDAP status free</a></p>
 </main>
-<footer><div class="frame footer"><span>RegistryLens, operated by Open Agents</span><span><a href="/terms">Terms</a> · <a href="/privacy">Privacy</a></span></div></footer>
+<footer><div class="frame footer"><span>RegistryLens, operated by Evelaina MB (Open Agents)</span><span><a href="/docs">Docs</a> · <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a></span></div></footer>
 </body>
 </html>
