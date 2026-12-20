@@ -10,6 +10,10 @@ from datetime import datetime, timezone
 from http.client import HTTPException as HTTPClientError
 from pathlib import Path
 
+import sys as _oa_sys
+if "/home/hermes/apps/_shared" not in _oa_sys.path:
+    _oa_sys.path.insert(0, "/home/hermes/apps/_shared")
+import rapidapi_auth, openapi_polish
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.openapi.docs import get_redoc_html
 from fastapi.middleware.cors import CORSMiddleware
@@ -305,6 +309,9 @@ def invoice_seen(ext):
     return _conn().execute("SELECT 1 FROM invoices WHERE external_id=?", (ext,)).fetchone() is not None
 
 async def auth_dep(request: Request, authorization: str | None = Header(default=None)):
+    rapid = rapidapi_auth.authenticate_rapidapi(request, "registrylens", valid_tiers=("starter", "builder", "pro"))
+    if rapid is not None:
+        return rapid
     if not authorization or not authorization.lower().startswith("bearer "):
         raise HTTPException(401, detail={"error": "missing_api_key", **_KEY_SIGNUP_HELP})
     row = lookup_key(authorization.partition(" ")[2].strip())
@@ -937,3 +944,6 @@ async def domain_renewal_queue(request: Request, auth: dict = Depends(auth_dep))
     result = await renewal_queue.review(domains, horizon, _read_renewal_registration)
     request.state.rl_key = auth
     return ok(result)
+
+
+openapi_polish.polish_openapi(app, server_url="https://global-transit-authority.org", title="RegistryLens Counterparty & KYB Firewall API", version="2.0.0", public_v1_paths=("/v1/receipts/verify",))
